@@ -22,6 +22,20 @@ import WebKit
 		const base = doc.createElement("base");
 		base.href = url;
 		doc.head.prepend(base);
+		// Readability scores a block down when its class or id says media, share, meta… and then drops it, which
+		// takes article images in containers like "media-column" with it. Clear those names around content images.
+		const unlikely = /-ad-|hidden|banner|combx|comment|com-|contact|footer|gdpr|masthead|media|meta|outbrain|promo|related|scroll|share|shoutbox|sidebar|skyscraper|sponsor|shopping|tags|widget/i;
+		for (const img of doc.querySelectorAll("figure img, picture img, img[width]")) {
+			if (!img.closest("figure, picture") && Number(img.getAttribute("width")) < 200) {
+				continue;
+			}
+			for (let el = img.parentElement; el && el !== doc.body; el = el.parentElement) {
+				if (unlikely.test(el.className) || unlikely.test(el.id)) {
+					el.removeAttribute("class");
+					el.removeAttribute("id");
+				}
+			}
+		}
 		const article = new Readability(doc).parse();
 		return article ? JSON.stringify(article) : null;
 		"""
