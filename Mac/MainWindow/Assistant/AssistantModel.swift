@@ -281,7 +281,8 @@ enum AssistantAttachment: Codable, Hashable, Sendable {
 		needs it.
 		The `nnw` command reads the user's NetNewsWire library (read-only): `nnw articles --since 24h [--unread]`, \
 		`nnw read ARTICLE_ID`, `nnw search QUERY`, `nnw feeds`. Use it when the user asks about other articles, \
-		what's new, or what they read before. Don't run any other command.
+		what's new, or what they read before. Don't run any other command. Many feeds carry only a summary: when \
+		`nnw read` gives just a few paragraphs and the article has a link, fetch the link for the full text.
 		"""
 
 	private func claudeArguments() -> [String] {

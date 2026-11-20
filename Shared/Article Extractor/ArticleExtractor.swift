@@ -29,12 +29,21 @@ public enum ArticleExtractorState: Sendable {
 	var article: ExtractedArticle?
 
 	var state = ArticleExtractorState.ready
-    private let url: URL
+    private let url: URL?   // nil: this build has no extraction service key, so Readability runs locally
 	private var dataTask: URLSessionDataTask?
+	private var localTask: Task<Void, Never>?
 
 	public init?(_ articleLink: String, delegate: ArticleExtractorDelegate) {
 		self.articleLink = articleLink
 		self.delegate = delegate
+
+		if SecretKey.mercuryClientID.isEmpty {
+			guard LocalArticleExtractor.isAvailable else {
+				return nil
+			}
+			self.url = nil
+			return
+		}
 
 		let clientURL = "https://extract.feedbin.com/parser"
 		let username = SecretKey.mercuryClientID
@@ -55,6 +64,11 @@ public enum ArticleExtractorState: Sendable {
 	public func process() {
 
         state = .processing
+
+		guard let url else {
+			processLocally()
+			return
+		}
 
 		dataTask = URLSession.shared.dataTask(with: url) { [weak self] data, _, error in
 			Task { @MainActor in
@@ -111,6 +125,28 @@ public enum ArticleExtractorState: Sendable {
 	public func cancel() {
 		state = .cancelled
 		dataTask?.cancel()
+		localTask?.cancel()
+	}
+
+	private func processLocally() {
+		let link = ArticleExtractor.specialCaseExtractionLink(for: articleLink) ?? articleLink
+		localTask = Task {
+			do {
+				let extracted = try await LocalArticleExtractor().extract(link)
+				guard state != .cancelled else {
+					return
+				}
+				article = extracted
+				state = .complete
+				delegate.articleExtractionDidComplete(extractedArticle: extracted)
+			} catch {
+				guard state != .cancelled else {
+					return
+				}
+				state = .failedToParse
+				delegate.articleExtractionDidFail(with: error)
+			}
+		}
 	}
 }
 
