@@ -33,9 +33,18 @@ extension Notification.Name {
 	private(set) var visibleBlocks = 4
 	private(set) var imageVersion = 0   // bumped when a thumbnail arrives, so cards redraw
 	private(set) var iconVersion = 0   // bumped when a feed icon arrives, so the source list redraws
+	private(set) var unreadVersion = 0   // bumped when unread counts change, so the source list's counts redraw
 	// Pictures found on the article's own page (og:image) for stories whose feed carries none; "" when the page has none.
 	private(set) var pageImages: [String: String] = NewspaperModel.loadPageImages()
 	private(set) var feeds: [Feed] = []
+	// The sidebar's sources as the account keeps them: one group per folder, then the feeds in no folder.
+	struct SourceGroup: Identifiable {
+		let id: String
+		let folder: Folder?
+		let feeds: [Feed]
+	}
+	private(set) var groups: [SourceGroup] = []
+	private(set) var collapsed: Set<String> = Set(UserDefaults.standard.stringArray(forKey: "NewspaperCollapsedFolders") ?? [])
 	// One source's own page (right-click ▸ 看這個來源的文章); nil is the paper.
 	private(set) var focusedFeed: Feed?
 	// The starred stories' own page (sidebar ▸ 收藏).
@@ -66,6 +75,8 @@ extension Notification.Name {
 		NotificationCenter.default.addObserver(self, selector: #selector(thumbnailDidBecomeAvailable(_:)), name: .thumbnailDidBecomeAvailable, object: nil)
 		NotificationCenter.default.addObserver(self, selector: #selector(feedIconDidChange(_:)), name: .feedIconImageDidChange, object: nil)
 		NotificationCenter.default.addObserver(self, selector: #selector(appDidBecomeActive(_:)), name: NSApplication.didBecomeActiveNotification, object: nil)
+		NotificationCenter.default.addObserver(self, selector: #selector(childrenDidChange(_:)), name: .ChildrenDidChange, object: nil)
+		NotificationCenter.default.addObserver(self, selector: #selector(unreadCountDidChange(_:)), name: .UnreadCountDidChange, object: nil)
 		reloadFeeds()
 		loadDigest()
 	}
@@ -76,6 +87,75 @@ extension Notification.Name {
 		feeds = AccountManager.shared.activeAccounts.flatMap { $0.flattenedFeeds() }
 			.sorted { $0.nameForDisplay.localizedCaseInsensitiveCompare($1.nameForDisplay) == .orderedAscending }
 		IconImageCache.shared.prefetchImagesForFeeds(feeds)
+		func sorted(_ feeds: Set<Feed>) -> [Feed] {
+			feeds.sorted { $0.nameForDisplay.localizedCaseInsensitiveCompare($1.nameForDisplay) == .orderedAscending }
+		}
+		groups = AccountManager.shared.activeAccounts.flatMap { account in
+			let folders = (account.folders ?? []).sorted { $0.nameForDisplay.localizedCaseInsensitiveCompare($1.nameForDisplay) == .orderedAscending }
+			return folders.map { SourceGroup(id: account.accountID + "/" + $0.nameForDisplay, folder: $0, feeds: sorted($0.topLevelFeeds)) }
+				+ [SourceGroup(id: account.accountID, folder: nil, feeds: sorted(account.topLevelFeeds))]
+		}
+	}
+
+	// MARK: - Folders
+
+	func isCollapsed(_ folder: Folder) -> Bool {
+		collapsed.contains(folder.nameForDisplay)
+	}
+
+	func toggleCollapsed(_ folder: Folder) {
+		if collapsed.remove(folder.nameForDisplay) == nil {
+			collapsed.insert(folder.nameForDisplay)
+		}
+		UserDefaults.standard.set(Array(collapsed), forKey: "NewspaperCollapsedFolders")
+	}
+
+	// Moves sources (by feedID) into a folder, or out of every folder when it's nil. Changes the account itself.
+	func move(_ feedIDs: [String], to folder: Folder?) {
+		for feedID in feedIDs {
+			guard let feed = feeds.first(where: { $0.feedID == feedID }), let account = feed.account else {
+				continue
+			}
+			let from: Container = (account.folders ?? []).first { $0.has(feed) } ?? account
+			let to: Container = folder ?? account
+			guard folder?.account === account || folder == nil, from !== to else {
+				continue
+			}
+			account.moveFeed(feed, from: from, to: to) { [weak self] _ in
+				self?.reloadFeeds()
+			}
+		}
+	}
+
+	func addFolder(_ name: String) {
+		let account = AccountManager.shared.defaultAccount
+		Task {
+			_ = try? await account.addFolder(name)
+			reloadFeeds()
+		}
+	}
+
+	func rename(_ folder: Folder, to name: String) {
+		guard let account = folder.account else {
+			return
+		}
+		let wasCollapsed = collapsed.remove(folder.nameForDisplay) != nil
+		Task {
+			try? await account.renameFolder(folder, to: name)
+			if wasCollapsed {
+				collapsed.insert(folder.nameForDisplay)
+			}
+			UserDefaults.standard.set(Array(collapsed), forKey: "NewspaperCollapsedFolders")
+			reloadFeeds()
+		}
+	}
+
+	@objc private func unreadCountDidChange(_ note: Notification) {
+		unreadVersion += 1
+	}
+
+	@objc private func childrenDidChange(_ note: Notification) {
+		reloadFeeds()
 	}
 
 	var selectedFeeds: [Feed] {
@@ -131,6 +211,17 @@ extension Notification.Name {
 	// The feeds the timeline shows: the focused source alone, or every ticked one.
 	var shownFeeds: [Feed] {
 		focusedFeed.map { [$0] } ?? selectedFeeds
+	}
+
+	func setIncluded(_ group: [Feed], _ included: Bool) {
+		for feed in group {
+			if included {
+				excluded.remove(feed.feedID)
+			} else {
+				excluded.insert(feed.feedID)
+			}
+		}
+		saveExcluded()
 	}
 
 	func setAll(_ included: Bool) {

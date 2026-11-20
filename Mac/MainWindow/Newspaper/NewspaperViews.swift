@@ -512,12 +512,35 @@ struct NewspaperSources: View {
 			.padding(.horizontal, 14)
 			.padding(.top, 10)
 			.padding(.bottom, 6)
+			.contentShape(Rectangle())
+			.dropDestination(for: String.self) { ids, _ in
+				model.move(ids, to: nil)
+				return true
+			}
+			.contextMenu {
+				Button("新增資料夾…") { newFolder(model) }
+			}
 			List {
-				ForEach(model.feeds, id: \.feedID) { feed in
-					SourceRow(feed: feed, model: model)
+				ForEach(model.groups) { group in
+					if let folder = group.folder {
+						FolderRow(folder: folder, feeds: group.feeds, model: model)
+						if !model.isCollapsed(folder) {
+							ForEach(group.feeds, id: \.feedID) { feed in
+								SourceRow(feed: feed, folder: folder, model: model)
+									.padding(.leading, 16)
+							}
+						}
+					} else {
+						ForEach(group.feeds, id: \.feedID) { feed in
+							SourceRow(feed: feed, folder: nil, model: model)
+						}
+					}
 				}
 			}
 			.listStyle(.sidebar)
+			.contextMenu {
+				Button("新增資料夾…") { newFolder(model) }
+			}
 		}
 	}
 }
@@ -549,13 +572,89 @@ private struct SidebarLink: View {
 	}
 }
 
+// Asks for a folder name; nil when cancelled or empty.
+@MainActor private func askName(_ title: String, initial: String = "") -> String? {
+	let alert = NSAlert()
+	alert.messageText = title
+	let field = NSTextField(string: initial)
+	field.frame = NSRect(x: 0, y: 0, width: 240, height: 24)
+	alert.accessoryView = field
+	alert.addButton(withTitle: "好")
+	alert.addButton(withTitle: "取消")
+	alert.window.initialFirstResponder = field
+	guard alert.runModal() == .alertFirstButtonReturn else {
+		return nil
+	}
+	let name = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+	return name.isEmpty ? nil : name
+}
+
+@MainActor private func newFolder(_ model: NewspaperModel) {
+	if let name = askName("新增資料夾") {
+		model.addFolder(name)
+	}
+}
+
+// A folder's header: collapse, name, unread, and a checkbox for the whole group. Sources dropped on it move into it.
+private struct FolderRow: View {
+	let folder: Folder
+	let feeds: [Feed]
+	let model: NewspaperModel
+
+	var body: some View {
+		let collapsed = model.isCollapsed(folder)
+		let _ = model.unreadVersion
+		let unread = feeds.reduce(0) { $0 + $1.unreadCount }
+		HStack(spacing: 6) {
+			Image(systemName: "chevron.right")
+				.font(.system(size: 10, weight: .semibold))
+				.rotationEffect(.degrees(collapsed ? 0 : 90))
+				.foregroundStyle(.secondary)
+				.frame(width: 12)
+			Image(systemName: "folder").foregroundStyle(.secondary)
+			Text(folder.nameForDisplay).fontWeight(.semibold).lineLimit(1)
+			Spacer()
+			if unread > 0 {
+				Text("\(unread)").font(.system(size: 11)).foregroundStyle(.secondary)
+			}
+			Toggle(sources: feeds.map { feed in Binding(get: { model.isIncluded(feed) }, set: { model.setIncluded(feed, $0) }) }, isOn: \.self) {
+				EmptyView()
+			}
+			.toggleStyle(.checkbox)
+			.labelsHidden()
+			.help("整個資料夾放進或拿出頭版")
+			.accessibilityIdentifier("folder-toggle-" + folder.nameForDisplay)
+		}
+		.contentShape(Rectangle())
+		.onTapGesture {
+			withAnimation(.easeOut(duration: 0.15)) { model.toggleCollapsed(folder) }
+		}
+		.pointerStyle(.link)
+		.dropDestination(for: String.self) { ids, _ in
+			model.move(ids, to: folder)
+			return true
+		}
+		.contextMenu {
+			Button("重新命名資料夾…") {
+				if let name = askName("重新命名資料夾", initial: folder.nameForDisplay), name != folder.nameForDisplay {
+					model.rename(folder, to: name)
+				}
+			}
+			Button("新增資料夾…") { newFolder(model) }
+		}
+		.accessibilityIdentifier("folder-" + folder.nameForDisplay)
+	}
+}
+
 private struct SourceRow: View {
 	let feed: Feed
+	let folder: Folder?
 	let model: NewspaperModel
 
 	var body: some View {
 		let included = model.isIncluded(feed)
 		let _ = model.iconVersion
+		let _ = model.unreadVersion
 		// Clicking the row opens the source's own page; only the checkbox on the right puts it in or out of the paper.
 		HStack(spacing: 6) {
 			if let icon = IconImageCache.shared.imageForFeed(feed)?.image {
@@ -576,8 +675,24 @@ private struct SourceRow: View {
 		.contentShape(Rectangle())
 		.onTapGesture { model.openSource(feed) }
 		.pointerStyle(.link)
+		// Drag a source onto a folder (or onto a source in it) to move it there; onto the Sources header or a loose source to take it out.
+		.draggable(feed.feedID)
+		.dropDestination(for: String.self) { ids, _ in
+			model.move(ids, to: folder)
+			return true
+		}
 		.contextMenu {
 			Button("看這個來源的文章") { model.openSource(feed) }
+			Menu("移到資料夾") {
+				ForEach(model.groups.compactMap(\.folder), id: \.folderID) { target in
+					Button(target.nameForDisplay) { model.move([feed.feedID], to: target) }
+						.disabled(target === folder)
+				}
+				Divider()
+				Button("不放資料夾") { model.move([feed.feedID], to: nil) }
+					.disabled(folder == nil)
+				Button("新增資料夾…") { newFolder(model) }
+			}
 			if let home = feed.homePageURL.flatMap(URL.init(string:)) {
 				Button("打開網站首頁") { NSWorkspace.shared.open(home) }
 			}
