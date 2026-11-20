@@ -69,6 +69,8 @@ enum AssistantAttachment: Codable, Hashable, Sendable {
 	private(set) var conversations: [Summary] = []
 	private(set) var conversationID = UUID()
 	var focusRequest = 0
+	// Today's reading digest (written each morning by Tools/daily-digest), until the user opens it.
+	private(set) var unseenDigest: UUID?
 
 	// MARK: - Composer context
 
@@ -117,9 +119,31 @@ enum AssistantAttachment: Codable, Hashable, Sendable {
 			load(current)
 		}
 		conversations = Self.history()
+		refreshDigest()
 	}
 
 	var isEmpty: Bool { entries.isEmpty }
+
+	static let digestPrefix = "今日閱讀重點"
+
+	// Looks for a digest newer than the last one the user opened.
+	func refreshDigest() {
+		conversations = Self.history()
+		let seen = UserDefaults.standard.string(forKey: "AssistantSeenDigest")
+		unseenDigest = conversations.first {
+			$0.title.hasPrefix(Self.digestPrefix) && $0.updated.timeIntervalSinceNow > -20 * 3600
+		}.flatMap { $0.id.uuidString == seen ? nil : $0.id }
+	}
+
+	// Opening the panel shows a waiting digest unless a reply is still coming in.
+	func openUnseenDigest() {
+		guard let id = unseenDigest, !running else {
+			return
+		}
+		open(id)
+		UserDefaults.standard.set(id.uuidString, forKey: "AssistantSeenDigest")
+		unseenDigest = nil
+	}
 
 	// Finds the CLIs once (login shell) so the picker can grey out a missing one, then each one's models.
 	func resolveBackends() async {
@@ -254,13 +278,16 @@ enum AssistantAttachment: Codable, Hashable, Sendable {
 		Messages can carry what the user pointed at: "--- Article: … ---" sections hold an article's full text, and \
 		"--- Selected passage from … ---" is text the user highlighted. An article already sent earlier in the \
 		conversation is not repeated; refer back to it. You may search the web or fetch a link when the question \
-		needs it. There are no local files to read.
+		needs it.
+		The `nnw` command reads the user's NetNewsWire library (read-only): `nnw articles --since 24h [--unread]`, \
+		`nnw read ARTICLE_ID`, `nnw search QUERY`, `nnw feeds`. Use it when the user asks about other articles, \
+		what's new, or what they read before. Don't run any other command.
 		"""
 
 	private func claudeArguments() -> [String] {
 		var args = ["-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages",
 					"--strict-mcp-config", "--setting-sources", "",
-					"--tools", "WebSearch,WebFetch", "--allowedTools", "WebSearch,WebFetch",
+					"--tools", "Bash,WebSearch,WebFetch", "--allowedTools", "WebSearch,WebFetch,Bash(nnw:*)",
 					"--permission-mode", "default",
 					"--append-system-prompt", Self.systemPrompt]
 		if !model.isEmpty {

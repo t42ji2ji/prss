@@ -72,13 +72,27 @@ final class MainWindowContentViewController: NSViewController {
 		])
 		assistantPanel.isHidden = !assistant.isOpen
 		assistantButton.isHidden = assistant.isOpen
+		if assistant.isOpen {
+			assistant.openUnseenDigest()
+		}
 
 		NotificationCenter.default.addObserver(self, selector: #selector(selectionDidChange(_:)), name: .assistantSelectionDidChange, object: nil)
+		NotificationCenter.default.addObserver(self, selector: #selector(appDidBecomeActive(_:)), name: NSApplication.didBecomeActiveNotification, object: nil)
+	}
+
+	@objc private func appDidBecomeActive(_ note: Notification) {
+		assistant.refreshDigest()
+		if assistant.isOpen {
+			assistant.openUnseenDigest()
+		}
 	}
 
 	func toggleAssistant() {
 		assistant.isOpen.toggle()
 		let open = assistant.isOpen
+		if open {
+			assistant.openUnseenDigest()
+		}
 		assistantButton.isHidden = open
 		assistantPanel.isHidden = false
 		NSAnimationContext.runAnimationGroup { context in

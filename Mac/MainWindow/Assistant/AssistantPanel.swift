@@ -19,11 +19,19 @@ struct AssistantButton: View {
 				.frame(width: 44, height: 44)
 				.background(Color.primary.opacity(hovering ? 0.8 : 1), in: Circle())
 				.shadow(color: .black.opacity(0.28), radius: 8, y: 2)
+				.overlay(alignment: .topTrailing) {
+					if model.unseenDigest != nil {
+						Circle().fill(Color.accentColor).frame(width: 12, height: 12)
+							.overlay(Circle().stroke(Color(nsColor: .textBackgroundColor), lineWidth: 2))
+					}
+				}
 				.contentShape(Circle())
 		}
 		.buttonStyle(.plain)
 		.onHover { hovering = $0; hovering ? NSCursor.pointingHand.push() : NSCursor.pop() }
-		.help(String(format: NSLocalizedString("AI Assistant · %@ (⌘J)", comment: "AI assistant"), model.backend.title))
+		.help(model.unseenDigest != nil
+			  ? NSLocalizedString("Today's reading digest is ready (⌘J)", comment: "AI assistant")
+			  : String(format: NSLocalizedString("AI Assistant · %@ (⌘J)", comment: "AI assistant"), model.backend.title))
 		.padding(10)   // room for the shadow
 	}
 }

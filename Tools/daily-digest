@@ -1,0 +1,70 @@
+#!/usr/bin/env python3
+"""daily-digest: each morning, Claude Code reads the NetNewsWire library through `nnw` and writes today's
+reading digest as a conversation in NetNewsWire's AI panel, where it can be continued.
+
+Run by ~/Library/LaunchAgents/app.dorara.nnw-digest.plist. Log: ~/Library/Logs/nnw-digest.log.
+NNW_ASSISTANT_DIR overrides where the conversation is written (for testing).
+"""
+import json, os, shutil, subprocess, sys, time, uuid
+
+HOME = os.path.expanduser("~")
+ASSISTANT = os.environ.get("NNW_ASSISTANT_DIR") or f"{HOME}/Library/Application Support/NetNewsWire/Assistant"
+WORKSPACE = f"{HOME}/Library/Application Support/NetNewsWire/Assistant/Workspace"   # same as the app, so the panel can --resume
+MODEL = os.environ.get("NNW_DIGEST_MODEL", "sonnet")
+os.environ["PATH"] = f"{HOME}/.local/bin:/opt/homebrew/bin:/usr/local/bin:" + os.environ.get("PATH", "/usr/bin:/bin")
+
+ASK = "整理今天的閱讀重點"
+
+PROMPT = """整理我今天的閱讀重點。
+
+用 `nnw articles --since 24h` 看過去 24 小時的新文章；一篇都沒有就放寬到 `--since 3d`，並在開頭註明。值得細看的用 `nnw read ID` 讀全文再判斷，不要只看摘要。
+
+輸出繁體中文 Markdown，結構：
+1. 一句話：今天這批文章整體在談什麼。
+2. **必讀**（最多 3 篇）：[標題](網址)、來源，再用兩三句講它的論點和為什麼值得我花時間，不是重述主題。
+3. **值得一看**：每篇一行，[標題](網址) — 一句重點。
+4. **可以跳過**：一句話帶過幾篇、為什麼。
+
+只輸出摘要本身，不要開場白和結尾客套。訂閱是空的就直接說還沒有訂閱。"""
+
+SYSTEM = """You are the reading companion inside NetNewsWire, an RSS reader. Be concise and direct. Reply in Traditional Chinese with Taiwan usage (繁體中文), never Simplified. The `nnw` command reads the user's NetNewsWire library (read-only): `nnw articles --since 24h [--unread]`, `nnw read ARTICLE_ID`, `nnw search QUERY`, `nnw feeds`. Don't run any other command."""
+
+
+def main():
+    claude = shutil.which("claude")
+    if not claude:
+        sys.exit("claude not found")
+    os.makedirs(WORKSPACE, exist_ok=True)
+    started = time.time()
+    p = subprocess.run(
+        [claude, "-p", "--output-format", "json", "--model", MODEL,
+         "--strict-mcp-config", "--setting-sources", "",
+         "--tools", "Bash,WebFetch", "--allowedTools", "Bash(nnw:*),WebFetch",
+         "--permission-mode", "default", "--append-system-prompt", SYSTEM],
+        input=PROMPT, capture_output=True, text=True, cwd=WORKSPACE, timeout=1200)
+    try:
+        out = json.loads(p.stdout)
+    except json.JSONDecodeError:
+        sys.exit(f"claude failed ({p.returncode}): {p.stderr.strip()[:500] or p.stdout[:500]}")
+    if out.get("is_error") or not out.get("result"):
+        sys.exit(f"claude error: {out.get('subtype')} {str(out.get('result'))[:500]}")
+
+    day = time.localtime()
+    conversation = {
+        "backend": "claude",
+        "sessionID": out.get("session_id"),
+        "updated": time.time() - 978307200,   # Swift's Date: seconds since 2001-01-01
+        "title": f"今日閱讀重點 · {day.tm_mon}/{day.tm_mday}",
+        "sentArticles": [],
+        "entries": [{"type": "user", "text": ASK}, {"type": "assistant", "text": out["result"].strip()}],
+    }
+    os.makedirs(ASSISTANT, exist_ok=True)
+    path = os.path.join(ASSISTANT, str(uuid.uuid4()).upper() + ".json")
+    with open(path + ".tmp", "w") as f:
+        json.dump(conversation, f, ensure_ascii=False)
+    os.replace(path + ".tmp", path)
+    print(time.strftime("%Y-%m-%d %H:%M"), f"wrote {path} in {time.time() - started:.0f}s")
+
+
+if __name__ == "__main__":
+    main()

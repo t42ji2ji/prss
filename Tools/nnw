@@ -1,0 +1,176 @@
+#!/usr/bin/env python3
+"""nnw: read-only access to NetNewsWire's feeds and articles, for Claude Code / Codex.
+
+  nnw feeds                         subscribed feeds with unread counts
+  nnw articles [--since 24h] [--unread] [--starred] [--feed TEXT] [--limit N] [--json]
+  nnw read ARTICLE_ID [--max N]     one article's full text
+  nnw search QUERY [--limit N]      full-text search over titles and bodies
+
+Only articles from feeds still in the subscription list are shown. Nothing is ever written.
+"""
+import argparse, json, os, re, sqlite3, sys, time, urllib.parse
+import xml.etree.ElementTree as ET
+from html.parser import HTMLParser
+
+ROOT = os.environ.get("NNW_ACCOUNTS") or os.path.expanduser("~/Library/Application Support/NetNewsWire/Accounts")
+
+
+def accounts():
+    """(account name, db connection, {feedURL: feed name}) for each account."""
+    if not os.path.isdir(ROOT):
+        return
+    for name in sorted(os.listdir(ROOT)):
+        db = os.path.join(ROOT, name, "DB.sqlite3")
+        opml = os.path.join(ROOT, name, "Subscriptions.opml")
+        if not os.path.exists(db):
+            continue
+        feeds = {}
+        if os.path.exists(opml):
+            for node in ET.parse(opml).iter("outline"):
+                url = node.get("xmlUrl")
+                if url:
+                    feeds[url] = node.get("title") or node.get("text") or url
+        uri = "file:" + urllib.parse.quote(db) + "?mode=ro"
+        conn = sqlite3.connect(uri, uri=True)
+        conn.row_factory = sqlite3.Row
+        yield name, conn, feeds
+
+
+class Text(HTMLParser):
+    BLOCK = {"p", "div", "br", "li", "h1", "h2", "h3", "h4", "h5", "h6", "blockquote", "tr", "pre", "figure"}
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.out, self.skip = [], 0
+
+    def handle_starttag(self, tag, attrs):
+        if tag in ("script", "style"):
+            self.skip += 1
+        elif tag in self.BLOCK:
+            self.out.append("\n")
+        if tag == "li":
+            self.out.append("• ")
+
+    def handle_endtag(self, tag):
+        if tag in ("script", "style"):
+            self.skip = max(0, self.skip - 1)
+        elif tag in self.BLOCK:
+            self.out.append("\n")
+
+    def handle_data(self, data):
+        if not self.skip:
+            self.out.append(data)
+
+
+def plain(row):
+    p = Text()
+    p.feed(row["contentHTML"] or row["contentText"] or row["summary"] or "")
+    text = re.sub(r"[ \t\xa0]+", " ", "".join(p.out))
+    return re.sub(r"\n\s*\n+", "\n\n", text).strip()
+
+
+def since_seconds(value):
+    m = re.fullmatch(r"(\d+)([hd])", value or "")
+    if not m:
+        sys.exit("--since takes e.g. 24h or 3d")
+    return int(m.group(1)) * (3600 if m.group(2) == "h" else 86400)
+
+
+COLUMNS = ("a.articleID, a.feedID, a.title, a.url, a.externalURL, a.contentHTML, a.contentText, a.summary, "
+           "coalesce(a.datePublished, a.dateModified, s.dateArrived) AS date, s.read, s.starred")
+
+
+def rows(sql, args=()):
+    for account, conn, feeds in accounts():
+        for r in conn.execute(sql, args):
+            if r["feedID"] in feeds:
+                yield account, feeds[r["feedID"]], r
+
+
+def brief(account, feed, r, excerpt=200):
+    text = plain(r)
+    return {
+        "id": r["articleID"],
+        "date": time.strftime("%Y-%m-%d %H:%M", time.localtime(r["date"] or 0)),
+        "feed": feed,
+        "title": (r["title"] or "").strip() or text[:60],
+        "url": r["url"] or r["externalURL"],
+        "read": bool(r["read"]),
+        "starred": bool(r["starred"]),
+        "chars": len(text),
+        "excerpt": text[:excerpt].replace("\n", " "),
+    }
+
+
+def show(items, as_json):
+    if as_json:
+        print(json.dumps(items, ensure_ascii=False, indent=1))
+        return
+    if not items:
+        print("(no articles)")
+    for i in items:
+        flags = ("★" if i["starred"] else "") + ("" if i["read"] else "•")
+        print(f"{i['date']}  {flags:2} [{i['feed']}] {i['title']}\n    id={i['id']}  {i['url'] or ''}  ({i['chars']} chars)\n    {i['excerpt']}\n")
+
+
+def main():
+    ap = argparse.ArgumentParser(prog="nnw", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("feeds")
+    a = sub.add_parser("articles")
+    a.add_argument("--since", default="24h")
+    a.add_argument("--unread", action="store_true")
+    a.add_argument("--starred", action="store_true")
+    a.add_argument("--feed")
+    a.add_argument("--limit", type=int, default=100)
+    a.add_argument("--json", action="store_true")
+    r = sub.add_parser("read")
+    r.add_argument("id")
+    r.add_argument("--max", type=int, default=30000)
+    s = sub.add_parser("search")
+    s.add_argument("query")
+    s.add_argument("--limit", type=int, default=20)
+    s.add_argument("--json", action="store_true")
+    opt = ap.parse_args()
+
+    base = f"SELECT {COLUMNS} FROM articles a LEFT JOIN statuses s ON s.articleID = a.articleID"
+
+    if opt.cmd == "feeds":
+        found = False
+        for account, conn, feeds in accounts():
+            counts = dict(conn.execute("SELECT a.feedID, count(*) FROM articles a JOIN statuses s ON s.articleID = a.articleID "
+                                       "WHERE s.read = 0 GROUP BY a.feedID").fetchall())
+            for url, name in sorted(feeds.items(), key=lambda x: x[1].lower()):
+                found = True
+                print(f"{counts.get(url, 0):5} unread  {name}  <{url}>  ({account})")
+        if not found:
+            print("(no subscriptions)")
+        return
+
+    if opt.cmd == "articles":
+        cutoff = time.time() - since_seconds(opt.since)
+        where = ["coalesce(a.datePublished, a.dateModified, s.dateArrived) >= ?"]
+        if opt.unread:
+            where.append("s.read = 0")
+        if opt.starred:
+            where.append("s.starred = 1")
+        items = [brief(*x) for x in rows(base + " WHERE " + " AND ".join(where) + " ORDER BY date DESC", (cutoff,))
+                 if not opt.feed or opt.feed.lower() in x[1].lower()]
+        show(items[:opt.limit], opt.json)
+        return
+
+    if opt.cmd == "read":
+        for account, feed, row in rows(base + " WHERE a.articleID = ?", (opt.id,)):
+            i = brief(account, feed, row, 0)
+            print(f"# {i['title']}\n{i['feed']} · {i['date']} · {i['url'] or ''}\n")
+            print(plain(row)[:opt.max])
+            return
+        sys.exit(f"no article {opt.id}")
+
+    if opt.cmd == "search":
+        sql = base + " JOIN search ON search.rowid = a.searchRowID WHERE search MATCH ? ORDER BY date DESC"
+        show([brief(*x) for x in rows(sql, (opt.query,))][:opt.limit], opt.json)
+
+
+if __name__ == "__main__":
+    main()
