@@ -208,12 +208,13 @@ private struct TodayBrief: View {
 	@ViewBuilder private var brief: some View {
 		if let digest = model.digest {
 			VStack(alignment: .leading, spacing: 10) {
-				Text(Markdown.attributed(digest.text))
-					.font(.system(size: 15))
-					.lineSpacing(6)
-					.lineLimit(expanded ? nil : 9)
-					.textSelection(.enabled)
-					.tint(Paper.red)
+				LinkText(text: Markdown.attributed(digest.text), lineLimit: expanded ? nil : 9) { url in
+					guard let article = model.article(for: url) else {
+						return false
+					}
+					model.open?(article)
+					return true
+				}
 				Button(expanded ? "收合" : "展開全文") { withAnimation(.easeOut(duration: 0.2)) { expanded.toggle() } }
 					.buttonStyle(.link)
 					.font(.system(size: 13, weight: .medium))
@@ -222,13 +223,6 @@ private struct TodayBrief: View {
 					.accessibilityIdentifier("digest-expand")
 			}
 			.frame(maxWidth: 720, alignment: .leading)
-				.environment(\.openURL, OpenURLAction { url in
-					guard let article = model.article(for: url) else {
-						return .systemAction
-					}
-					model.open?(article)
-					return .handled
-				})
 				.opacity(model.digestRunning ? 0.4 : 1)
 		} else {
 			Text("還沒有今天的重點。按「整理今天的重點」，AI 會讀過去 24 小時的新文章，用中文整理給你；之後每天早上 7:30 會自動整理。")
@@ -237,6 +231,85 @@ private struct TodayBrief: View {
 				.foregroundStyle(.secondary)
 				.frame(maxWidth: 720, alignment: .leading)
 		}
+	}
+}
+
+// The brief's text, in an NSTextView because SwiftUI's selectable Text never shows the pointing hand over links.
+// open returns false for links that aren't articles, which then go to the browser.
+private struct LinkText: NSViewRepresentable {
+	let text: AttributedString
+	let lineLimit: Int?
+	let open: (URL) -> Bool
+
+	func makeNSView(context: Context) -> NSTextView {
+		let view = NSTextView(usingTextLayoutManager: false)
+		view.isEditable = false
+		view.isSelectable = true
+		view.drawsBackground = false
+		view.textContainerInset = .zero
+		view.textContainer?.lineFragmentPadding = 0
+		view.linkTextAttributes = [.foregroundColor: NSColor(Paper.red), .cursor: NSCursor.pointingHand]
+		view.delegate = context.coordinator
+		return view
+	}
+
+	func updateNSView(_ view: NSTextView, context: Context) {
+		context.coordinator.open = open
+		view.textContainer?.maximumNumberOfLines = lineLimit ?? 0
+		view.textContainer?.lineBreakMode = lineLimit == nil ? .byWordWrapping : .byTruncatingTail
+		view.textStorage?.setAttributedString(rendered)
+	}
+
+	func sizeThatFits(_ proposal: ProposedViewSize, nsView view: NSTextView, context: Context) -> CGSize? {
+		guard let container = view.textContainer, let layout = view.layoutManager else {
+			return nil
+		}
+		let width = proposal.width.flatMap { $0.isFinite ? $0 : nil } ?? 720
+		container.size = NSSize(width: width, height: .greatestFiniteMagnitude)
+		layout.ensureLayout(for: container)
+		return CGSize(width: width, height: ceil(layout.usedRect(for: container).height))
+	}
+
+	func makeCoordinator() -> Coordinator {
+		Coordinator(open: open)
+	}
+
+	final class Coordinator: NSObject, NSTextViewDelegate {
+		var open: (URL) -> Bool
+
+		init(open: @escaping (URL) -> Bool) {
+			self.open = open
+		}
+
+		func textView(_ textView: NSTextView, clickedOnLink link: Any, at charIndex: Int) -> Bool {
+			guard let url = link as? URL ?? (link as? String).flatMap(URL.init(string:)) else {
+				return false
+			}
+			return open(url)
+		}
+	}
+
+	private var rendered: NSAttributedString {
+		let size: CGFloat = 15
+		let paragraph = NSMutableParagraphStyle()
+		paragraph.lineSpacing = 6
+		let result = NSMutableAttributedString()
+		for run in text.runs {
+			let intent = run.inlinePresentationIntent ?? []
+			var font = NSFont.systemFont(ofSize: size, weight: intent.contains(.stronglyEmphasized) ? .bold : .regular)
+			if intent.contains(.emphasized) {
+				font = NSFontManager.shared.convert(font, toHaveTrait: .italicFontMask)
+			}
+			if intent.contains(.code) {
+				font = .monospacedSystemFont(ofSize: size - 1, weight: .regular)
+			}
+			var attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: NSColor.labelColor, .paragraphStyle: paragraph]
+			if let link = run.link {
+				attributes[.link] = link
+			}
+			result.append(NSAttributedString(string: String(text[run.range].characters), attributes: attributes))
+		}
+		return result
 	}
 }
 
