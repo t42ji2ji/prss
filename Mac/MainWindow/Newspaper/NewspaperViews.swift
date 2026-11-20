@@ -487,6 +487,11 @@ private struct SourceRow: View {
 		}
 		.toggleStyle(.checkbox)
 		.pointerStyle(.link)
+		.contextMenu {
+			Button("取消訂閱「\(feed.nameForDisplay)」", role: .destructive) {
+				model.unsubscribe?(feed)
+			}
+		}
 		.accessibilityIdentifier("source-" + feed.feedID)
 	}
 }

@@ -50,6 +50,7 @@ extension Notification.Name {
 
 	@ObservationIgnored var open: ((Article) -> Void)?
 	@ObservationIgnored var continueDigest: ((UUID) -> Void)?
+	@ObservationIgnored var unsubscribe: ((Feed) -> Void)?
 	@ObservationIgnored var sourcesDidChange: (() -> Void)?
 	@ObservationIgnored private var pageImageQueue: [(id: String, link: String)] = []
 	@ObservationIgnored private var pageImageLookups = Set<String>()

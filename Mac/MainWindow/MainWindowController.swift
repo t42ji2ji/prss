@@ -2014,6 +2014,20 @@ extension MainWindowController {
 		newspaperModel.sourcesDidChange = { [weak self] in
 			self?.applyNewspaperSources()
 		}
+		// Same command as deleting from the regular sidebar, so Edit ▸ Undo brings it back.
+		newspaperModel.unsubscribe = { [weak self] feed in
+			guard let self, let sidebarViewController = self.sidebarViewController,
+				  let node = sidebarViewController.treeController.nodeInTreeRepresentingObject(feed),
+				  let undoManager = self.window?.undoManager,
+				  let command = DeleteCommand(nodesToDelete: [node], undoManager: undoManager, errorHandler: ErrorHandler.present) else {
+				return
+			}
+			command.perform()
+			Task { @MainActor in
+				try? await Task.sleep(for: .milliseconds(300))
+				self.applyNewspaperSources()
+			}
+		}
 		newspaperModel.continueDigest = { [weak self] id in
 			guard let self else {
 				return
