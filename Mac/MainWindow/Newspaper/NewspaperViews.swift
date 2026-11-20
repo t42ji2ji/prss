@@ -68,7 +68,7 @@ private struct Masthead: View {
 	var body: some View {
 		HStack(alignment: .lastTextBaseline) {
 			VStack(alignment: .leading, spacing: 2) {
-				Text(Date.now, format: .dateTime.weekday(.wide).locale(Locale(identifier: "zh-Hant-TW")))
+				Text(Date.now.formatted(Date.FormatStyle(locale: Locale(identifier: "zh_TW")).weekday(.wide)))
 					.font(.system(size: 13, weight: .semibold))
 					.foregroundStyle(Paper.red)
 				Text(Date.now, format: .dateTime.month(.defaultDigits).day().locale(Locale(identifier: "zh-Hant-TW")))
