@@ -2,6 +2,7 @@
 #include "./common/NetNewsWire_macapp_target_common.xcconfig"
 
 CODE_SIGN_ENTITLEMENTS = Mac/Resources/NetNewsWire$(DEVELOPER_ENTITLEMENTS).entitlements
-PRODUCT_BUNDLE_IDENTIFIER = $(ORGANIZATION_IDENTIFIER).NetNewsWire-Evergreen$(BUNDLE_ID_SUFFIX)
+// Shown as PRSS; the executable keeps its old name because the data folder (Application Support/NetNewsWire) follows it.
+PRODUCT_BUNDLE_IDENTIFIER = $(ORGANIZATION_IDENTIFIER).PRSS
 PRODUCT_NAME = NetNewsWire
 PRODUCT_MODULE_NAME = NetNewsWire

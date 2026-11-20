@@ -188,7 +188,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Quit NetNewsWire"
+            "value" : "Quit PRSS"
           }
         },
         "es" : {
@@ -206,7 +206,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "About NetNewsWire"
+            "value" : "About PRSS"
           }
         },
         "es" : {
@@ -1484,7 +1484,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Hide NetNewsWire"
+            "value" : "Hide PRSS"
           }
         },
         "es" : {
