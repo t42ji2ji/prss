@@ -38,6 +38,8 @@ extension Notification.Name {
 	private(set) var feeds: [Feed] = []
 	// One source's own page (right-click ▸ 看這個來源的文章); nil is the paper.
 	private(set) var focusedFeed: Feed?
+	// The starred stories' own page (sidebar ▸ 收藏).
+	private(set) var showingStarred = false
 	private(set) var excluded: Set<String> = Set(UserDefaults.standard.stringArray(forKey: "NewspaperExcludedFeeds") ?? [])
 
 	// Today's brief: the newest "今日閱讀重點" conversation the morning job (Tools/daily-digest) wrote.
@@ -95,6 +97,7 @@ extension Notification.Name {
 
 	func focus(_ feed: Feed?) {
 		focusedFeed = feed
+		showingStarred = false
 		visibleBlocks = 4
 		sourcesDidChange?()
 	}
@@ -102,7 +105,7 @@ extension Notification.Name {
 	// One source's own page, from wherever the user is.
 	func openSource(_ feed: Feed) {
 		closeArticle?()
-		if focusedFeed?.feedID != feed.feedID {
+		if focusedFeed?.feedID != feed.feedID || showingStarred {
 			focus(feed)
 		}
 	}
@@ -110,9 +113,19 @@ extension Notification.Name {
 	// Back to the front page of every ticked source, from a source's own page or an open story.
 	func showFrontPage() {
 		closeArticle?()
-		if focusedFeed != nil {
+		if focusedFeed != nil || showingStarred {
 			focus(nil)
 		}
+	}
+
+	func showStarred() {
+		closeArticle?()
+		guard !showingStarred else {
+			return
+		}
+		focus(nil)
+		showingStarred = true
+		sourcesDidChange?()
 	}
 
 	// The feeds the timeline shows: the focused source alone, or every ticked one.

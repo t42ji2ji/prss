@@ -34,12 +34,14 @@ struct NewspaperView: View {
 				LazyVStack(alignment: .leading, spacing: 28) {
 					if let feed = model.focusedFeed {
 						SourceHeader(feed: feed, model: model)
+					} else if model.showingStarred {
+						StarredHeader(model: model)
 					} else {
 						Masthead(model: model)
 						TodayBrief(model: model, width: min(geometry.size.width - 64, Paper.maxWidth))
 					}
 					if model.articles.isEmpty {
-						Text(model.selectedFeeds.isEmpty ? "在左邊勾選要放進報紙的來源。" : "這些來源還沒有文章。")
+						Text(model.showingStarred ? "還沒有收藏的文章。打開文章後按上方的星號就會收在這裡。" : model.selectedFeeds.isEmpty ? "在左邊勾選要放進報紙的來源。" : "這些來源還沒有文章。")
 							.font(.system(size: 15))
 							.foregroundStyle(.secondary)
 					}
@@ -82,6 +84,25 @@ private struct Masthead: View {
 			Text("\(unread) 篇未讀 · \(model.selectedFeeds.count) 個來源")
 				.font(Paper.meta)
 				.foregroundStyle(.secondary)
+		}
+	}
+}
+
+// The starred stories' page.
+private struct StarredHeader: View {
+	let model: NewspaperModel
+
+	var body: some View {
+		VStack(alignment: .leading, spacing: 14) {
+			PillButton(title: "回到報紙", symbol: "chevron.left", help: "回到所有來源的頭版") { model.showFrontPage() }
+				.accessibilityIdentifier("starred-back")
+			HStack(spacing: 14) {
+				Image(systemName: "star.fill").font(.system(size: 30)).foregroundStyle(.yellow)
+				VStack(alignment: .leading, spacing: 4) {
+					Text("收藏").font(Paper.headline(30))
+					Text("\(model.articles.count) 篇").font(Paper.meta).foregroundStyle(.secondary)
+				}
+			}
 		}
 	}
 }
@@ -472,23 +493,11 @@ struct NewspaperSources: View {
 
 	var body: some View {
 		VStack(alignment: .leading, spacing: 0) {
-			Button(action: model.showFrontPage) {
-				HStack(spacing: 8) {
-					Image(systemName: "newspaper").font(.system(size: 13)).frame(width: 18)
-					Text("頭版").font(.system(size: 13, weight: .medium))
-					Spacer()
-				}
-				.padding(.horizontal, 8)
-				.padding(.vertical, 6)
-				.background(model.focusedFeed == nil ? Paper.red.opacity(0.15) : .clear, in: RoundedRectangle(cornerRadius: 6))
-				.contentShape(Rectangle())
-			}
-			.buttonStyle(.plain)
-			.pointerStyle(.link)
-			.help("回到所有來源的頭版")
-			.accessibilityIdentifier("newspaper-front-page")
-			.padding(.horizontal, 8)
-			.padding(.top, 10)
+			SidebarLink(title: "頭版", symbol: "newspaper", help: "回到所有來源的頭版", selected: model.focusedFeed == nil && !model.showingStarred, action: model.showFrontPage)
+				.accessibilityIdentifier("newspaper-front-page")
+				.padding(.top, 10)
+			SidebarLink(title: "收藏", symbol: "star", help: "收藏的文章", selected: model.showingStarred, action: model.showStarred)
+				.accessibilityIdentifier("newspaper-starred")
 			HStack {
 				Text(NSLocalizedString("Sources", comment: "Newspaper")).font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary)
 				Spacer()
@@ -510,6 +519,33 @@ struct NewspaperSources: View {
 			}
 			.listStyle(.sidebar)
 		}
+	}
+}
+
+// A row at the top of the sidebar: 頭版, 收藏.
+private struct SidebarLink: View {
+	let title: String
+	let symbol: String
+	let help: String
+	let selected: Bool
+	let action: () -> Void
+
+	var body: some View {
+		Button(action: action) {
+			HStack(spacing: 8) {
+				Image(systemName: selected ? symbol + ".fill" : symbol).font(.system(size: 13)).frame(width: 18)
+				Text(title).font(.system(size: 13, weight: .medium))
+				Spacer()
+			}
+			.padding(.horizontal, 8)
+			.padding(.vertical, 6)
+			.background(selected ? Paper.red.opacity(0.15) : .clear, in: RoundedRectangle(cornerRadius: 6))
+			.contentShape(Rectangle())
+		}
+		.buttonStyle(.plain)
+		.pointerStyle(.link)
+		.help(help)
+		.padding(.horizontal, 8)
 	}
 }
 

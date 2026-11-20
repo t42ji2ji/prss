@@ -1061,21 +1061,12 @@ extension MainWindowController: NSToolbarDelegate {
 		[
 			NSToolbarItem.Identifier.toggleSidebar,
 			.refresh,
-			.newSidebarItemMenu,
 			.sidebarTrackingSeparator,
-			.markAllAsRead,
-			.toggleReadArticlesFilter,
 			.timelineTrackingSeparator,
 			.flexibleSpace,
-			.nextUnread,
-			.markRead,
 			.markStar,
-			.readerView,
 			.openInBrowser,
-			.share,
-			.articleThemeMenu,
-			.search,
-			.cleanUp
+			.search
 		]
 	}
 
@@ -1084,16 +1075,9 @@ extension MainWindowController: NSToolbarDelegate {
 			NSToolbarItem.Identifier.toggleSidebar,
 			.flexibleSpace,
 			.refresh,
-			.newSidebarItemMenu,
 			.sidebarTrackingSeparator,
-			.markAllAsRead,
-			.toggleReadArticlesFilter,
 			.timelineTrackingSeparator,
-			.markRead,
 			.markStar,
-			.nextUnread,
-			.readerView,
-			.share,
 			.openInBrowser,
 			.flexibleSpace,
 			.search
@@ -2048,8 +2032,8 @@ extension MainWindowController {
 	// The ticked sources become the timeline's feeds; its articles come back through timelineArticlesDidChange.
 	func applyNewspaperSources() {
 		newspaperModel.reloadFeeds()
-		let feeds = newspaperModel.shownFeeds
-		timelineContainerViewController?.setRepresentedObjects(feeds.isEmpty ? nil : feeds, mode: .regular)
+		let objects: [AnyObject] = newspaperModel.showingStarred ? [SmartFeedsController.shared.starredFeed] : newspaperModel.shownFeeds
+		timelineContainerViewController?.setRepresentedObjects(objects.isEmpty ? nil : objects, mode: .regular)
 		newspaperModel.setArticles(timelineContainerViewController?.regularTimelineViewController.articles ?? [])
 	}
 
@@ -2075,6 +2059,8 @@ extension AppDelegate {
 		item.target = self
 		item.state = AppDefaults.useNewspaperLayout ? .on : .off
 		viewMenu.addItem(item)
+		// The newspaper is the layout in use; the column layout stays in the code but not in the menu.
+		useColumnLayoutMenuItem?.isHidden = true
 	}
 
 	@objc func toggleNewspaperLayout(_ sender: NSMenuItem) {
