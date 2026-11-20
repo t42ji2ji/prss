@@ -32,8 +32,12 @@ struct NewspaperView: View {
 		GeometryReader { geometry in
 			ScrollView {
 				LazyVStack(alignment: .leading, spacing: 28) {
-					Masthead(model: model)
-					TodayBrief(model: model, width: min(geometry.size.width - 64, Paper.maxWidth))
+					if let feed = model.focusedFeed {
+						SourceHeader(feed: feed, model: model)
+					} else {
+						Masthead(model: model)
+						TodayBrief(model: model, width: min(geometry.size.width - 64, Paper.maxWidth))
+					}
 					if model.articles.isEmpty {
 						Text(model.selectedFeeds.isEmpty ? "在左邊勾選要放進報紙的來源。" : "這些來源還沒有文章。")
 							.font(.system(size: 15))
@@ -78,6 +82,34 @@ private struct Masthead: View {
 			Text("\(unread) 篇未讀 · \(model.selectedFeeds.count) 個來源")
 				.font(Paper.meta)
 				.foregroundStyle(.secondary)
+		}
+	}
+}
+
+// One source's page: its icon and name, back to the paper, and its website.
+private struct SourceHeader: View {
+	let feed: Feed
+	let model: NewspaperModel
+
+	var body: some View {
+		let _ = model.iconVersion
+		VStack(alignment: .leading, spacing: 14) {
+			PillButton(title: "回到報紙", symbol: "chevron.left", help: "回到所有來源的頭版") { model.focus(nil) }
+				.accessibilityIdentifier("source-back")
+			HStack(spacing: 14) {
+				if let icon = IconImageCache.shared.imageForFeed(feed)?.image {
+					Image(nsImage: icon).resizable().aspectRatio(contentMode: .fit).frame(width: 44, height: 44)
+						.clipShape(RoundedRectangle(cornerRadius: 10))
+				}
+				VStack(alignment: .leading, spacing: 4) {
+					Text(feed.nameForDisplay).font(Paper.headline(30)).lineLimit(1)
+					Text("\(model.articles.count) 篇 · \(feed.unreadCount) 篇未讀").font(Paper.meta).foregroundStyle(.secondary)
+				}
+				Spacer()
+				if let home = feed.homePageURL.flatMap(URL.init(string:)) {
+					PillButton(title: "打開網站", symbol: "safari", help: home.absoluteString) { NSWorkspace.shared.open(home) }
+				}
+			}
 		}
 	}
 }
@@ -487,10 +519,16 @@ private struct SourceRow: View {
 		.toggleStyle(.checkbox)
 		.pointerStyle(.link)
 		.contextMenu {
+			Button("看這個來源的文章") { model.focus(feed) }
+			if let home = feed.homePageURL.flatMap(URL.init(string:)) {
+				Button("打開網站首頁") { NSWorkspace.shared.open(home) }
+			}
+			Divider()
 			Button("取消訂閱「\(feed.nameForDisplay)」", role: .destructive) {
 				model.unsubscribe?(feed)
 			}
 		}
+		.listRowBackground(model.focusedFeed?.feedID == feed.feedID ? RoundedRectangle(cornerRadius: 6).fill(Paper.red.opacity(0.15)) : nil)
 		.accessibilityIdentifier("source-" + feed.feedID)
 	}
 }

@@ -36,6 +36,8 @@ extension Notification.Name {
 	// Pictures found on the article's own page (og:image) for stories whose feed carries none; "" when the page has none.
 	private(set) var pageImages: [String: String] = NewspaperModel.loadPageImages()
 	private(set) var feeds: [Feed] = []
+	// One source's own page (right-click ▸ 看這個來源的文章); nil is the paper.
+	private(set) var focusedFeed: Feed?
 	private(set) var excluded: Set<String> = Set(UserDefaults.standard.stringArray(forKey: "NewspaperExcludedFeeds") ?? [])
 
 	// Today's brief: the newest "今日閱讀重點" conversation the morning job (Tools/daily-digest) wrote.
@@ -88,6 +90,17 @@ extension Notification.Name {
 			excluded.insert(feed.feedID)
 		}
 		saveExcluded()
+	}
+
+	func focus(_ feed: Feed?) {
+		focusedFeed = feed
+		visibleBlocks = 4
+		sourcesDidChange?()
+	}
+
+	// The feeds the timeline shows: the focused source alone, or every ticked one.
+	var shownFeeds: [Feed] {
+		focusedFeed.map { [$0] } ?? selectedFeeds
 	}
 
 	func setAll(_ included: Bool) {

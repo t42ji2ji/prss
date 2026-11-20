@@ -2045,7 +2045,7 @@ extension MainWindowController {
 	// The ticked sources become the timeline's feeds; its articles come back through timelineArticlesDidChange.
 	func applyNewspaperSources() {
 		newspaperModel.reloadFeeds()
-		let feeds = newspaperModel.selectedFeeds
+		let feeds = newspaperModel.shownFeeds
 		timelineContainerViewController?.setRepresentedObjects(feeds.isEmpty ? nil : feeds, mode: .regular)
 		newspaperModel.setArticles(timelineContainerViewController?.regularTimelineViewController.articles ?? [])
 	}
