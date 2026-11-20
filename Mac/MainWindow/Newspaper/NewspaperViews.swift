@@ -27,6 +27,7 @@ struct NewspaperView: View {
 			ScrollView {
 				LazyVStack(alignment: .leading, spacing: 44) {
 					Masthead(model: model)
+					TodayBrief(model: model, width: min(geometry.size.width - 64, Paper.maxWidth))
 					if model.articles.isEmpty {
 						Text(model.selectedFeeds.isEmpty
 							 ? NSLocalizedString("Tick the sources for your paper in the sidebar.", comment: "Newspaper")
@@ -70,6 +71,91 @@ private struct Masthead: View {
 					.foregroundStyle(.secondary)
 			}
 			Rectangle().fill(Color.primary).frame(height: 2)
+		}
+	}
+}
+
+// 今日重點: the morning digest, in Chinese, at the top of the paper.
+private struct TodayBrief: View {
+	let model: NewspaperModel
+	let width: CGFloat
+
+	var body: some View {
+		let side = VStack(alignment: .leading, spacing: 12) {
+			Text("今日重點")
+				.font(Paper.headline(26))
+			if let digest = model.digest {
+				Text(digest.updated, format: .dateTime.month().day().hour().minute())
+					.font(Paper.meta)
+					.foregroundStyle(.secondary)
+			}
+			if model.digestRunning {
+				HStack(spacing: 6) {
+					ThinkingDots(size: 4)
+					Text("整理中…").font(.system(size: 12))
+				}
+				.foregroundStyle(.secondary)
+			} else {
+				Button(model.digestIsToday ? "重新整理" : "整理今天的重點") { model.runDigest() }
+					.buttonStyle(.link)
+					.font(.system(size: 13, weight: .medium))
+					.pointerStyle(.link)
+					.help("讓 AI 讀過去 24 小時的新文章，重寫這一段（約 15–60 秒）")
+					.accessibilityIdentifier("digest-run")
+			}
+			if let digest = model.digest {
+				Button("在 AI 側欄接著聊") { model.continueDigest?(digest.id) }
+					.buttonStyle(.link)
+					.font(.system(size: 13, weight: .medium))
+					.pointerStyle(.link)
+					.help("打開 AI 側欄，接著這份重點討論")
+			}
+			if let error = model.digestError {
+				Text(error).font(.system(size: 11)).foregroundStyle(Paper.red)
+			}
+		}
+		VStack(alignment: .leading, spacing: 0) {
+			Rectangle().fill(Paper.red).frame(height: 3)
+			Group {
+				if width >= 760 {
+					HStack(alignment: .top, spacing: 40) {
+						side.frame(width: 200, alignment: .leading)
+						brief
+					}
+				} else {
+					VStack(alignment: .leading, spacing: 18) {
+						side
+						brief
+					}
+				}
+			}
+			.padding(.vertical, 22)
+			Rectangle().fill(Color.primary).frame(height: 1)
+		}
+	}
+
+	@ViewBuilder private var brief: some View {
+		if let digest = model.digest {
+			Text(Markdown.attributed(digest.text))
+				.font(.system(size: 15))
+				.lineSpacing(6)
+				.textSelection(.enabled)
+				.tint(Paper.red)
+				.frame(maxWidth: 720, alignment: .leading)
+				.environment(\.openURL, OpenURLAction { url in
+					guard let article = model.article(for: url) else {
+						return .systemAction
+					}
+					model.open?(article)
+					return .handled
+				})
+				.opacity(model.digestRunning ? 0.4 : 1)
+		} else {
+			Text("還沒有今天的重點。按左邊的「整理今天的重點」，AI 會讀過去 24 小時的新文章，用中文整理給你；之後每天早上 7:30 會自動整理。")
+				.font(.system(size: 15))
+				.lineSpacing(6)
+				.foregroundStyle(.secondary)
+				.frame(maxWidth: 720, alignment: .leading)
 		}
 	}
 }

@@ -2013,6 +2013,16 @@ extension MainWindowController {
 		newspaperModel.sourcesDidChange = { [weak self] in
 			self?.applyNewspaperSources()
 		}
+		newspaperModel.continueDigest = { [weak self] id in
+			guard let self else {
+				return
+			}
+			let assistant = self.mainWindowContentViewController.assistant
+			assistant.open(id)
+			if !assistant.isOpen {
+				self.mainWindowContentViewController.toggleAssistant()
+			}
+		}
 		applyNewspaperSources()
 	}
 

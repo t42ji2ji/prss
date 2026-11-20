@@ -39,7 +39,18 @@ extension Notification.Name {
 	private(set) var feeds: [Feed] = []
 	private(set) var excluded: Set<String> = Set(UserDefaults.standard.stringArray(forKey: "NewspaperExcludedFeeds") ?? [])
 
+	// Today's brief: the newest "今日閱讀重點" conversation the morning job (Tools/daily-digest) wrote.
+	struct Digest {
+		let id: UUID
+		let text: String
+		let updated: Date
+	}
+	private(set) var digest: Digest?
+	private(set) var digestRunning = false
+	private(set) var digestError: String?
+
 	@ObservationIgnored var open: ((Article) -> Void)?
+	@ObservationIgnored var continueDigest: ((UUID) -> Void)?
 	@ObservationIgnored var sourcesDidChange: (() -> Void)?
 	@ObservationIgnored private var pageImageQueue: [(id: String, link: String)] = []
 	@ObservationIgnored private var pageImageLookups = Set<String>()
@@ -49,7 +60,9 @@ extension Notification.Name {
 	init() {
 		NotificationCenter.default.addObserver(self, selector: #selector(thumbnailDidBecomeAvailable(_:)), name: .thumbnailDidBecomeAvailable, object: nil)
 		NotificationCenter.default.addObserver(self, selector: #selector(feedIconDidChange(_:)), name: .feedIconImageDidChange, object: nil)
+		NotificationCenter.default.addObserver(self, selector: #selector(appDidBecomeActive(_:)), name: NSApplication.didBecomeActiveNotification, object: nil)
 		reloadFeeds()
+		loadDigest()
 	}
 
 	// MARK: - Sources
@@ -232,5 +245,99 @@ extension Notification.Name {
 
 	@objc private func feedIconDidChange(_ note: Notification) {
 		iconVersion += 1
+	}
+
+	@objc private func appDidBecomeActive(_ note: Notification) {
+		loadDigest()
+	}
+
+	// MARK: - Today's brief
+
+	private struct SavedConversation: Decodable {
+		struct Entry: Decodable {
+			let type: String
+			let text: String
+		}
+		let title: String
+		let updated: Date
+		let entries: [Entry]
+	}
+
+	func loadDigest() {
+		let folder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+			.appendingPathComponent("NetNewsWire/Assistant", isDirectory: true)
+		let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
+		let newest = files.compactMap { url -> Digest? in
+			guard let id = UUID(uuidString: url.deletingPathExtension().lastPathComponent),
+				  let data = try? Data(contentsOf: url),
+				  let saved = try? JSONDecoder().decode(SavedConversation.self, from: data),
+				  saved.title.hasPrefix(AssistantModel.digestPrefix),
+				  let text = saved.entries.first(where: { $0.type == "assistant" })?.text else {
+				return nil
+			}
+			return Digest(id: id, text: text, updated: saved.updated)
+		}.max { $0.updated < $1.updated }
+		if newest?.id != digest?.id {
+			digest = newest
+		}
+	}
+
+	var digestIsToday: Bool {
+		digest.map { Calendar.current.isDateInToday($0.updated) } ?? false
+	}
+
+	// Runs the morning job now (the same script the LaunchAgent runs at 07:30).
+	func runDigest() {
+		guard !digestRunning else {
+			return
+		}
+		let script = NSHomeDirectory() + "/me/NetNewsWire/Tools/daily-digest"
+		guard FileManager.default.isExecutableFile(atPath: script) else {
+			digestError = NSLocalizedString("找不到整理程式（Tools/daily-digest）。", comment: "Newspaper")
+			return
+		}
+		digestRunning = true
+		digestError = nil
+		Task {
+			let (status, output) = await Self.run("/usr/bin/env", ["python3", script])
+			digestRunning = false
+			if status != 0 {
+				digestError = output.split(separator: "\n").last.map(String.init) ?? NSLocalizedString("整理失敗。", comment: "Newspaper")
+			}
+			loadDigest()
+		}
+	}
+
+	nonisolated private static func run(_ executable: String, _ arguments: [String]) async -> (Int32, String) {
+		await withCheckedContinuation { continuation in
+			let p = Process()
+			p.executableURL = URL(fileURLWithPath: executable)
+			p.arguments = arguments
+			var env = ProcessInfo.processInfo.environment
+			env["PATH"] = "/opt/homebrew/bin:/usr/local/bin:" + (env["PATH"] ?? "/usr/bin:/bin")
+			p.environment = env
+			let pipe = Pipe()
+			p.standardOutput = pipe
+			p.standardError = pipe
+			p.terminationHandler = { process in
+				let data = pipe.fileHandleForReading.readDataToEndOfFile()
+				continuation.resume(returning: (process.terminationStatus, String(decoding: data, as: UTF8.self)))
+			}
+			do {
+				try p.run()
+			} catch {
+				continuation.resume(returning: (-1, error.localizedDescription))
+			}
+		}
+	}
+
+	// A link in the brief that points at a story in the paper opens it here.
+	func article(for url: URL) -> Article? {
+		let target = url.absoluteString.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+		return articles.first { article in
+			[article.preferredLink, article.link, article.externalLink].compactMap { $0 }.contains {
+				$0.trimmingCharacters(in: CharacterSet(charactersIn: "/")) == target
+			}
+		}
 	}
 }
