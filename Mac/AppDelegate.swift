@@ -166,6 +166,7 @@ let appName = "NetNewsWire"
 		_ = MainWindowKeyboardHandler.shared
 
 		installAssistantMenuItem()
+		installNewspaperMenuItem()
 
 		// Ensure the Sparkle feed URL is one of the two supported URLs.
 		// Default to the release builds URL from Info.plist.

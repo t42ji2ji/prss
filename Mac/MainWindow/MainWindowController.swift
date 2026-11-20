@@ -7,6 +7,7 @@
 //
 
 import AppKit
+import SwiftUI
 import os
 import UserNotifications
 import Articles
@@ -60,7 +61,9 @@ final class MainWindowController: NSWindowController, NSUserInterfaceValidations
 	private var sidebarViewController: SidebarViewController?
 	private var timelineContainerViewController: TimelineContainerViewController?
 	private var detailViewController: DetailViewController?
-	private var assistantArticles = [String: Article]()   // the articles @ offered, so a picked one stays readable
+	private var assistantArticles = [String: Article]()
+	private lazy var newspaperModel = NewspaperModel()
+	private var newspaperViewController: NewspaperViewController?   // the articles @ offered, so a picked one stays readable
 	private var currentSearchField: NSSearchField?
 	private var searchString: String?
 	private var lastSentSearchString: String?
@@ -116,6 +119,7 @@ final class MainWindowController: NSWindowController, NSUserInterfaceValidations
 		updateStatusBarVisibility()
 		connectAssistant()
 
+		NotificationCenter.default.addObserver(self, selector: #selector(timelineArticlesDidChange(_:)), name: .timelineArticlesDidChange, object: nil)
 		installSplitViewController(for: timelineLayout)
 
 		sharingServicePickerDelegate = SharingServicePickerDelegate(self.window)
@@ -695,6 +699,10 @@ extension MainWindowController: NSWindowDelegate {
 extension MainWindowController: SidebarDelegate {
 
 	func sidebarSelectionDidChange(_: SidebarViewController, selectedObjects: [AnyObject]?) {
+		// The newspaper's own source list decides the timeline's feeds; the hidden sidebar's selection waits.
+		guard timelineLayout != .newspaper else {
+			return
+		}
 		// Don’t update the timeline if it already has those objects.
 		let representedObjectsAreTheSame = timelineContainerViewController?.regularTimelineViewControllerHasRepresentedObjects(selectedObjects) ?? false
 		if !representedObjectsAreTheSame {
@@ -1148,10 +1156,13 @@ private extension MainWindowController {
 		let isToolbarVisible = window.toolbar?.isVisible ?? true
 		window.toolbar?.isVisible = false
 
+		let previousLayout = timelineLayout
 		detachSplitViewControllers()
 
 		let newSplitViewController: NSSplitViewController
 		switch layout {
+		case .newspaper:
+			newSplitViewController = makeNewspaperSplitViewController(timeline: timelineContainerViewController, detail: detailViewController)
 		case .standard:
 			newSplitViewController = makeStandardSplitViewController(sidebar: sidebarViewController, timeline: timelineContainerViewController, detail: detailViewController)
 		case .column:
@@ -1190,6 +1201,14 @@ private extension MainWindowController {
 		window.recalculateKeyViewLoop()
 		observeSplitViewForStatusBar()
 		invalidateRestorableState()
+
+		if layout == .newspaper {
+			connectNewspaper()
+		} else if previousLayout == .newspaper {
+			// Back to the sidebar's own selection.
+			let selected = sidebarViewController.selectedObjects
+			timelineContainerViewController.setRepresentedObjects(selected.isEmpty ? nil : selected, mode: .regular)
+		}
 	}
 
 	/// Removes the sidebar and timeline tracking separators, returning their identifiers and positions in ascending order.
@@ -1206,6 +1225,8 @@ private extension MainWindowController {
 	}
 
 	func detachSplitViewControllers() {
+		newspaperViewController?.releasePanes()
+		newspaperViewController = nil
 		// NSSplitViewItem requires a parentless view controller, so remove the panes from the old split views first.
 		if let contentSplitViewController {
 			for item in contentSplitViewController.splitViewItems.reversed() {
@@ -1365,6 +1386,13 @@ private extension MainWindowController {
 			let timelineWidth = window.frame.width - (visibleSidebarWidth + detailWidth + (dividerThickness * dividerCount))
 			rememberedStandardLayoutWidths = [sidebarWidth, Int(floor(timelineWidth)), Int(floor(detailWidth))]
 
+		case .newspaper:
+			if rememberedStandardLayoutWidths.count == 3 {
+				rememberedStandardLayoutWidths[0] = sidebarWidth
+			} else {
+				rememberedStandardLayoutWidths = [sidebarWidth, 0, 0]
+			}
+
 		case .column:
 			if rememberedStandardLayoutWidths.count == 3 {
 				rememberedStandardLayoutWidths[0] = sidebarWidth
@@ -1399,6 +1427,11 @@ private extension MainWindowController {
 			if timelineWidth > 0 {
 				let secondDividerPosition = sidebarWidth > 0 ? sidebarWidth + splitView.dividerThickness + timelineWidth : timelineWidth
 				splitView.setPosition(secondDividerPosition, ofDividerAt: 1)
+			}
+
+		case .newspaper:
+			if widths.count == 3 && widths[0] > 0 {
+				splitView.setPosition(CGFloat(widths[0]), ofDividerAt: 0)
 			}
 
 		case .column:
@@ -1945,5 +1978,78 @@ extension MainWindowController {
 		}
 		let article = assistantArticles[ref.id] ?? currentTimelineViewController?.articles.first { $0.articleID == ref.id }
 		return article?.body?.strippingHTML()
+	}
+}
+
+// MARK: - Newspaper layout
+
+extension MainWindowController {
+
+	func makeNewspaperSplitViewController(timeline: TimelineContainerViewController, detail: DetailViewController) -> NSSplitViewController {
+		let splitViewController = makeEmptySplitViewController(isVertical: true)
+		let sources = NSHostingController(rootView: NewspaperSources(model: newspaperModel))
+		let sidebarItem = NSSplitViewItem(sidebarWithViewController: sources)
+		sidebarItem.holdingPriority = NSLayoutConstraint.Priority(Self.sidebarHoldingPriority)
+		sidebarItem.minimumThickness = 230
+		let paper = NewspaperViewController(model: newspaperModel, timeline: timeline, detail: detail)
+		newspaperViewController = paper
+		let contentItem = NSSplitViewItem(viewController: paper)
+		if #available(macOS 26.0, *) {
+			contentItem.automaticallyAdjustsSafeAreaInsets = true
+		} else {
+			contentItem.titlebarSeparatorStyle = .line
+		}
+		splitViewController.splitViewItems = [sidebarItem, contentItem]
+		return splitViewController
+	}
+
+	func connectNewspaper() {
+		newspaperModel.open = { [weak self] article in
+			if let timeline = self?.currentTimelineViewController, let row = timeline.articles.firstIndex(where: { $0.articleID == article.articleID }) {
+				timeline.tableView.selectRow(row)
+			}
+			self?.newspaperViewController?.showArticle()
+		}
+		newspaperModel.sourcesDidChange = { [weak self] in
+			self?.applyNewspaperSources()
+		}
+		applyNewspaperSources()
+	}
+
+	// The ticked sources become the timeline's feeds; its articles come back through timelineArticlesDidChange.
+	func applyNewspaperSources() {
+		newspaperModel.reloadFeeds()
+		let feeds = newspaperModel.selectedFeeds
+		timelineContainerViewController?.setRepresentedObjects(feeds.isEmpty ? nil : feeds, mode: .regular)
+		newspaperModel.setArticles(timelineContainerViewController?.regularTimelineViewController.articles ?? [])
+	}
+
+	@objc func timelineArticlesDidChange(_ note: Notification) {
+		guard timelineLayout == .newspaper, let timeline = note.object as? TimelineViewController,
+			  timeline === timelineContainerViewController?.regularTimelineViewController else {
+			return
+		}
+		newspaperModel.setArticles(timeline.articles)
+	}
+}
+
+extension AppDelegate {
+
+	// View ▸ Newspaper Layout.
+	func installNewspaperMenuItem() {
+		guard let viewMenu = NSApp.mainMenu?.items.compactMap(\.submenu).first(where: { menu in
+			menu.items.contains { $0.action == #selector(NSSplitViewController.toggleSidebar(_:)) }
+		}) else {
+			return
+		}
+		let item = NSMenuItem(title: NSLocalizedString("Newspaper Layout", comment: "Newspaper"), action: #selector(toggleNewspaperLayout(_:)), keyEquivalent: "")
+		item.target = self
+		item.state = AppDefaults.useNewspaperLayout ? .on : .off
+		viewMenu.addItem(item)
+	}
+
+	@objc func toggleNewspaperLayout(_ sender: NSMenuItem) {
+		AppDefaults.useNewspaperLayout.toggle()
+		sender.state = AppDefaults.useNewspaperLayout ? .on : .off
 	}
 }

@@ -19,7 +19,7 @@ extension TimelineViewController {
 
 	func configureTableView(for layout: TimelineLayout) {
 		switch layout {
-		case .standard:
+		case .standard, .newspaper:   // the newspaper layout's timeline is hidden
 			configureTableViewForStandardLayout()
 		case .column:
 			configureTableViewForColumnLayout()

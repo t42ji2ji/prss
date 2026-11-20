@@ -127,6 +127,7 @@ final class TimelineViewController: NSViewController, UndoableCommandRunner, Unr
 			if articles == oldValue {
 				return
 			}
+			NotificationCenter.default.post(name: .timelineArticlesDidChange, object: self)
 
 			if articles.representSameArticlesInSameOrder(as: oldValue) {
 				// When the array is the same — same articles, same order —
