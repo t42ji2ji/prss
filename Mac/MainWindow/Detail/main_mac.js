@@ -111,6 +111,43 @@ function nnwInsertTranslations(json) {
 	});
 }
 
+// Adds translations for some paragraphs as they arrive: {"0": "title…", "3": "paragraph…"}.
+function nnwAddTranslations(json) {
+	var data = JSON.parse(json);
+	if (!document.getElementById("nnw-translation-style")) {
+		nnwInsertTranslations(JSON.stringify({title: "", texts: []}));
+	}
+	Object.keys(data).forEach(function(key) {
+		var text = data[key];
+		var index = Number(key);
+		if (!text) {
+			return;
+		}
+		if (index === 0) {
+			var title = document.querySelector(".articleTitle h1");
+			if (title && !title.nextElementSibling?.classList.contains("nnw-translation")) {
+				var heading = document.createElement("div");
+				heading.className = "nnw-translation nnw-translation-title";
+				heading.textContent = text;
+				title.after(heading);
+			}
+			return;
+		}
+		var node = document.querySelector('[data-nnw-tr="' + (index - 1) + '"]');
+		if (!node) {
+			return;
+		}
+		var translation = document.createElement(node.tagName === "LI" ? "div" : "p");
+		translation.className = "nnw-translation";
+		translation.textContent = text;
+		if (node.tagName === "LI") {
+			node.appendChild(translation);
+		} else {
+			node.after(translation);
+		}
+	});
+}
+
 function nnwRemoveTranslations() {
 	document.querySelectorAll(".nnw-translation").forEach(function(node) { node.remove(); });
 }

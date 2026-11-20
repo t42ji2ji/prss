@@ -5,7 +5,6 @@
 
 import AppKit
 import SwiftUI
-import Translation
 import Account
 import Articles
 
@@ -521,7 +520,8 @@ struct NewspaperArticleBar: View {
 			if translator.isWorking {
 				HStack(spacing: 6) {
 					ThinkingDots(size: 4)
-					Text("翻譯中…").font(.system(size: 12))
+					Text(translator.total > 0 ? "翻譯中 \(translator.done)/\(translator.total)" : "翻譯中…")
+						.font(.system(size: 12).monospacedDigit())
 				}
 				.foregroundStyle(.secondary)
 			} else {
@@ -539,22 +539,8 @@ struct NewspaperArticleBar: View {
 				}
 				.buttonStyle(.plain)
 				.pointerStyle(.link)
-				.help(translator.isOn ? "拿掉譯文，只看原文" : "用 macOS 內建翻譯譯成繁體中文，譯文放在每段原文下面（離線、免費）")
+				.help(translator.isOn ? "拿掉譯文，只看原文" : "用你的 Claude Code 譯成繁體中文，譯文放在每段原文下面")
 				.accessibilityIdentifier("newspaper-translate")
-			}
-		}
-		.translationTask(translator.configuration) { session in
-			guard let prepared = await translator.prepare() else {
-				return
-			}
-			// The session belongs to this task alone; the compiler can't tell across Translation's API.
-			nonisolated(unsafe) let task = session
-			nonisolated(unsafe) let requests = prepared
-			do {
-				let responses = try await task.translations(from: requests)
-				await translator.apply(responses)
-			} catch {
-				translator.fail("翻譯失敗：" + error.localizedDescription)
 			}
 		}
 		.padding(.horizontal, 16)
