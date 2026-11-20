@@ -60,6 +60,7 @@ final class MainWindowController: NSWindowController, NSUserInterfaceValidations
 	private var sidebarViewController: SidebarViewController?
 	private var timelineContainerViewController: TimelineContainerViewController?
 	private var detailViewController: DetailViewController?
+	private var assistantArticles = [String: Article]()   // the articles @ offered, so a picked one stays readable
 	private var currentSearchField: NSSearchField?
 	private var searchString: String?
 	private var lastSentSearchString: String?
@@ -113,6 +114,7 @@ final class MainWindowController: NSWindowController, NSUserInterfaceValidations
 
 		mainWindowContentViewController.statusBarView.delegate = self
 		updateStatusBarVisibility()
+		connectAssistant()
 
 		installSplitViewController(for: timelineLayout)
 
@@ -751,6 +753,11 @@ extension MainWindowController: TimelineContainerViewControllerDelegate {
 
 		detailViewController?.setState(detailState, mode: mode)
 		updateStatusBarLink()
+		if let articles, articles.count == 1, let article = articles.first {
+			mainWindowContentViewController.assistant.currentArticle = AssistantArticle(article)
+		} else {
+			mainWindowContentViewController.assistant.currentArticle = nil
+		}
 	}
 
 	func timelineRequestedFeedSelection(_: TimelineContainerViewController, feed: Feed) {
@@ -1902,5 +1909,41 @@ private extension MainWindowController {
 			statusBarView.sidebarDividerLineWidth = contentExtendsUnderSidebar ? hairline : splitView.dividerThickness
 		}
 		statusBarView.sidebarDividerPosition = dividerPositionInStatusBar.x
+	}
+}
+
+// MARK: - AI Assistant
+
+extension MainWindowController {
+
+	@IBAction func toggleAssistant(_ sender: Any?) {
+		mainWindowContentViewController.toggleAssistant()
+	}
+
+	func connectAssistant() {
+		let assistant = mainWindowContentViewController.assistant
+		assistant.candidates = { [weak self] in
+			guard let self else {
+				return []
+			}
+			let articles = Array((self.currentTimelineViewController?.articles ?? []).prefix(500))
+			for article in articles {
+				self.assistantArticles[article.articleID] = article
+			}
+			return articles.map(AssistantArticle.init)
+		}
+		assistant.articleText = { [weak self] ref in
+			await self?.assistantText(for: ref)
+		}
+	}
+
+	// The open article as shown (Reader view included); any other one from its stored HTML.
+	private func assistantText(for ref: AssistantArticle) async -> String? {
+		if let selected = selectedArticles, selected.count == 1, selected.first?.articleID == ref.id,
+		   let shown = await detailViewController?.fetchArticleText(), !shown.isEmpty {
+			return shown
+		}
+		let article = assistantArticles[ref.id] ?? currentTimelineViewController?.articles.first { $0.articleID == ref.id }
+		return article?.body?.strippingHTML()
 	}
 }

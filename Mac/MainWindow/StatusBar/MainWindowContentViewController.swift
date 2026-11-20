@@ -7,6 +7,7 @@
 //
 
 import AppKit
+import SwiftUI
 
 /// The main window’s content where the status bar is available: the split view controller above the status bar.
 /// The split view controller is swapped when the timeline layout changes. The status bar stays.
@@ -33,16 +34,73 @@ final class MainWindowContentViewController: NSViewController {
 	private var splitViewBottomToStatusBarConstraint: NSLayoutConstraint?
 	private var splitViewBottomToEdgeConstraint: NSLayoutConstraint?
 
+	// The AI assistant: a column pushed in at the right edge, and the button that opens it.
+	let assistant = AssistantModel()
+	private static let assistantWidth: CGFloat = 380
+	private var assistantWidthConstraint: NSLayoutConstraint?
+	private lazy var assistantPanel: NSHostingView<AssistantColumn> = {
+		let host = NSHostingView(rootView: AssistantColumn(model: assistant, width: Self.assistantWidth) { [weak self] in self?.toggleAssistant() })
+		host.sizingOptions = []
+		host.clipsToBounds = true
+		return host
+	}()
+	private lazy var assistantButton: NSHostingView<AssistantButton> = {
+		NSHostingView(rootView: AssistantButton(model: assistant) { [weak self] in self?.toggleAssistant() })
+	}()
+
 	override func loadView() {
 		view = NSView()
 
 		statusBarView.translatesAutoresizingMaskIntoConstraints = false
+		assistantPanel.translatesAutoresizingMaskIntoConstraints = false
+		assistantButton.translatesAutoresizingMaskIntoConstraints = false
 		view.addSubview(statusBarView)
+		view.addSubview(assistantButton)
+		view.addSubview(assistantPanel)
+		let width = assistantPanel.widthAnchor.constraint(equalToConstant: assistant.isOpen ? Self.assistantWidth : 0)
+		assistantWidthConstraint = width
 		NSLayoutConstraint.activate([
 			statusBarView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-			statusBarView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-			statusBarView.bottomAnchor.constraint(equalTo: view.bottomAnchor)
+			statusBarView.trailingAnchor.constraint(equalTo: assistantPanel.leadingAnchor),
+			statusBarView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+			assistantPanel.topAnchor.constraint(equalTo: view.topAnchor),
+			assistantPanel.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+			assistantPanel.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+			width,
+			assistantButton.trailingAnchor.constraint(equalTo: assistantPanel.leadingAnchor, constant: -8),
+			assistantButton.bottomAnchor.constraint(equalTo: statusBarView.topAnchor, constant: -8)
 		])
+		assistantPanel.isHidden = !assistant.isOpen
+		assistantButton.isHidden = assistant.isOpen
+
+		NotificationCenter.default.addObserver(self, selector: #selector(selectionDidChange(_:)), name: .assistantSelectionDidChange, object: nil)
+	}
+
+	func toggleAssistant() {
+		assistant.isOpen.toggle()
+		let open = assistant.isOpen
+		assistantButton.isHidden = open
+		assistantPanel.isHidden = false
+		NSAnimationContext.runAnimationGroup { context in
+			context.duration = 0.18
+			context.allowsImplicitAnimation = true
+			assistantWidthConstraint?.animator().constant = open ? Self.assistantWidth : 0
+			view.layoutSubtreeIfNeeded()
+		} completionHandler: {
+			MainActor.assumeIsolated {
+				self.assistantPanel.isHidden = !self.assistant.isOpen
+				if self.assistant.isOpen {
+					self.assistant.focusRequest += 1
+				}
+			}
+		}
+	}
+
+	@objc private func selectionDidChange(_ note: Notification) {
+		guard note.object as? NSWindow === view.window, let text = note.userInfo?["text"] as? String else {
+			return
+		}
+		assistant.selection = text.isEmpty ? nil : text
 	}
 }
 
@@ -72,7 +130,7 @@ private extension MainWindowContentViewController {
 		NSLayoutConstraint.activate([
 			splitView.topAnchor.constraint(equalTo: view.topAnchor),
 			splitView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-			splitView.trailingAnchor.constraint(equalTo: view.trailingAnchor)
+			splitView.trailingAnchor.constraint(equalTo: assistantPanel.leadingAnchor)
 		])
 		updateStatusBarVisibility()
 	}

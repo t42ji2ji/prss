@@ -118,6 +118,10 @@ final class DetailViewController: NSViewController, WKUIDelegate {
 		currentWebViewController.fetchSelectedHTML(completion)
 	}
 
+	func fetchArticleText() async -> String? {
+		await currentWebViewController.fetchArticleText()
+	}
+
 	func canScrollDown() async -> Bool {
 		await currentWebViewController.canScrollDown()
 	}

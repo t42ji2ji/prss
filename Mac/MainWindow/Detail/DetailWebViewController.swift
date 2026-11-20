@@ -102,6 +102,7 @@ final class DetailWebViewController: NSViewController {
 		static let mouseDidEnter = "mouseDidEnter"
 		static let mouseDidExit = "mouseDidExit"
 		static let windowDidScroll = "windowDidScroll"
+		static let selectionDidChange = "selectionDidChange"
 	}
 
 	override func loadView() {
@@ -168,6 +169,10 @@ final class DetailWebViewController: NSViewController {
 
 	// MARK: Selection
 
+	func fetchArticleText() async -> String? {
+		try? await webView.evaluateJavaScript("articleText()") as? String
+	}
+
 	func fetchSelectedHTML(_ completion: @escaping (String?) -> Void) {
 		webView.evaluateJavaScript("selectedHTML()") { result, _ in
 			guard let selectedHTML = (result as? String)?.trimmingWhitespace, !selectedHTML.isEmpty else {
@@ -211,6 +216,9 @@ extension DetailWebViewController: WKScriptMessageHandler {
 			delegate?.mouseDidEnter(self, link: link)
 		} else if message.name == MessageName.mouseDidExit {
 			delegate?.mouseDidExit(self)
+		} else if message.name == MessageName.selectionDidChange {
+			let text = (message.body as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+			NotificationCenter.default.post(name: .assistantSelectionDidChange, object: view.window, userInfo: ["text": text])
 		}
 	}
 }
@@ -335,6 +343,7 @@ private extension DetailWebViewController {
 		configuration.userContentController.add(self, name: MessageName.windowDidScroll)
 		configuration.userContentController.add(self, name: MessageName.mouseDidEnter)
 		configuration.userContentController.add(self, name: MessageName.mouseDidExit)
+		configuration.userContentController.add(self, name: MessageName.selectionDidChange)
 
 		let webView = DetailWebView(frame: view.bounds, configuration: configuration)
 		webView.uiDelegate = self

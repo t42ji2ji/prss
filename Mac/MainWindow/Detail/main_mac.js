@@ -42,7 +42,25 @@ function selectedHTML() {
 	return container.innerHTML;
 }
 
+// Tells the AI assistant what text is selected, as plain text.
+function selectionWatch() {
+	var timer = null;
+	document.addEventListener("selectionchange", function() {
+		clearTimeout(timer);
+		timer = setTimeout(function() {
+			window.webkit.messageHandlers.selectionDidChange.postMessage(window.getSelection().toString());
+		}, 150);
+	});
+}
+
+// The article's text as shown (the extracted article when Reader view is on).
+function articleText() {
+	var body = document.getElementById("bodyContainer");
+	return body ? body.innerText : document.body.innerText;
+}
+
 function postRenderProcessing() {
 	scrollDetection();
 	linkHover();
+	selectionWatch();
 }
