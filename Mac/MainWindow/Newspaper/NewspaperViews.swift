@@ -38,7 +38,9 @@ struct NewspaperView: View {
 						StarredHeader(model: model)
 					} else {
 						Masthead(model: model)
-						TodayBrief(model: model, width: min(geometry.size.width - 64, Paper.maxWidth))
+						if model.focusedFolder == nil {
+							TodayBrief(model: model, width: min(geometry.size.width - 64, Paper.maxWidth))
+						}
 					}
 					if model.articles.isEmpty {
 						Text(model.showingStarred ? "還沒有收藏的文章。打開文章後按上方的星號就會收在這裡。" : model.selectedFeeds.isEmpty ? "在左邊勾選要放進報紙的來源。" : "這些來源還沒有文章。")
@@ -76,12 +78,18 @@ private struct Masthead: View {
 				Text(Date.now.formatted(Date.FormatStyle(locale: Locale(identifier: "zh_TW")).weekday(.wide)))
 					.font(.system(size: 13, weight: .semibold))
 					.foregroundStyle(Paper.red)
-				Text(Date.now, format: .dateTime.month(.defaultDigits).day().locale(Locale(identifier: "zh-Hant-TW")))
-					.font(Paper.headline(34))
+				// A folder's front page carries the folder's name instead of the date.
+				if let folder = model.focusedFolder {
+					Text(folder.nameForDisplay)
+						.font(Paper.headline(34))
+				} else {
+					Text(Date.now, format: .dateTime.month(.defaultDigits).day().locale(Locale(identifier: "zh-Hant-TW")))
+						.font(Paper.headline(34))
+				}
 			}
 			Spacer()
 			let unread = model.articles.filter { !$0.status.read }.count
-			Text("\(unread) 篇未讀 · \(model.selectedFeeds.count) 個來源")
+			Text("\(unread) 篇未讀 · \(model.shownFeeds.count) 個來源")
 				.font(Paper.meta)
 				.foregroundStyle(.secondary)
 		}
@@ -493,7 +501,7 @@ struct NewspaperSources: View {
 
 	var body: some View {
 		VStack(alignment: .leading, spacing: 0) {
-			SidebarLink(title: "頭版", symbol: "newspaper", help: "回到所有來源的頭版", selected: model.focusedFeed == nil && !model.showingStarred, action: model.showFrontPage)
+			SidebarLink(title: "頭版", symbol: "newspaper", help: "回到所有來源的頭版", selected: model.focusedFeed == nil && !model.showingStarred && model.focusedFolder == nil, action: model.showFrontPage)
 				.accessibilityIdentifier("newspaper-front-page")
 				.padding(.top, 10)
 			SidebarLink(title: "收藏", symbol: "star", help: "收藏的文章", selected: model.showingStarred, action: model.showStarred)
@@ -605,18 +613,32 @@ private struct FolderRow: View {
 		let collapsed = model.isCollapsed(folder)
 		let _ = model.unreadVersion
 		let unread = feeds.reduce(0) { $0 + $1.unreadCount }
+		// The arrow folds the folder; the name opens the folder's own front page.
 		HStack(spacing: 6) {
-			Image(systemName: "chevron.right")
-				.font(.system(size: 10, weight: .semibold))
-				.rotationEffect(.degrees(collapsed ? 0 : 90))
-				.foregroundStyle(.secondary)
-				.frame(width: 12)
-			Image(systemName: "folder").foregroundStyle(.secondary)
-			Text(folder.nameForDisplay).fontWeight(.semibold).lineLimit(1)
-			Spacer()
-			if unread > 0 {
-				Text("\(unread)").font(.system(size: 11)).foregroundStyle(.secondary)
+			Button {
+				withAnimation(.easeOut(duration: 0.15)) { model.toggleCollapsed(folder) }
+			} label: {
+				Image(systemName: "chevron.right")
+					.font(.system(size: 10, weight: .semibold))
+					.rotationEffect(.degrees(collapsed ? 0 : 90))
+					.foregroundStyle(.secondary)
+					.frame(width: 16, height: 20)
+					.contentShape(Rectangle())
 			}
+			.buttonStyle(.plain)
+			.help(collapsed ? "展開資料夾" : "收合資料夾")
+			.accessibilityIdentifier("folder-disclosure-" + folder.nameForDisplay)
+			HStack(spacing: 6) {
+				Image(systemName: "folder").foregroundStyle(.secondary)
+				Text(folder.nameForDisplay).fontWeight(.semibold).lineLimit(1)
+				Spacer()
+				if unread > 0 {
+					Text("\(unread)").font(.system(size: 11)).foregroundStyle(.secondary)
+				}
+			}
+			.contentShape(Rectangle())
+			.onTapGesture { model.openFolder(folder) }
+			.help("只看「\(folder.nameForDisplay)」的頭版")
 			Toggle(sources: feeds.map { feed in Binding(get: { model.isIncluded(feed) }, set: { model.setIncluded(feed, $0) }) }, isOn: \.self) {
 				EmptyView()
 			}
@@ -625,11 +647,8 @@ private struct FolderRow: View {
 			.help("整個資料夾放進或拿出頭版")
 			.accessibilityIdentifier("folder-toggle-" + folder.nameForDisplay)
 		}
-		.contentShape(Rectangle())
-		.onTapGesture {
-			withAnimation(.easeOut(duration: 0.15)) { model.toggleCollapsed(folder) }
-		}
 		.pointerStyle(.link)
+		.listRowBackground(model.focusedFolder === folder ? RoundedRectangle(cornerRadius: 6).fill(Paper.red.opacity(0.15)) : nil)
 		.dropDestination(for: String.self) { ids, _ in
 			model.move(ids, to: folder)
 			return true

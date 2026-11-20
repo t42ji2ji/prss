@@ -49,6 +49,8 @@ extension Notification.Name {
 	private(set) var focusedFeed: Feed?
 	// The starred stories' own page (sidebar ▸ 收藏).
 	private(set) var showingStarred = false
+	// One folder's own front page (click its name in the sidebar); nil with no folder page showing.
+	private(set) var focusedFolder: Folder?
 	private(set) var excluded: Set<String> = Set(UserDefaults.standard.stringArray(forKey: "NewspaperExcludedFeeds") ?? [])
 
 	// Today's brief: the newest "今日閱讀重點" conversation the morning job (Tools/daily-digest) wrote.
@@ -178,6 +180,7 @@ extension Notification.Name {
 	func focus(_ feed: Feed?) {
 		focusedFeed = feed
 		showingStarred = false
+		focusedFolder = nil
 		visibleBlocks = 4
 		sourcesDidChange?()
 	}
@@ -193,9 +196,20 @@ extension Notification.Name {
 	// Back to the front page of every ticked source, from a source's own page or an open story.
 	func showFrontPage() {
 		closeArticle?()
-		if focusedFeed != nil || showingStarred {
+		if focusedFeed != nil || showingStarred || focusedFolder != nil {
 			focus(nil)
 		}
+	}
+
+	// A folder's front page: every source in it, ticked or not.
+	func openFolder(_ folder: Folder) {
+		closeArticle?()
+		guard focusedFolder !== folder else {
+			return
+		}
+		focus(nil)
+		focusedFolder = folder
+		sourcesDidChange?()
 	}
 
 	func showStarred() {
@@ -210,7 +224,13 @@ extension Notification.Name {
 
 	// The feeds the timeline shows: the focused source alone, or every ticked one.
 	var shownFeeds: [Feed] {
-		focusedFeed.map { [$0] } ?? selectedFeeds
+		if let focusedFeed {
+			return [focusedFeed]
+		}
+		if let focusedFolder {
+			return feeds.filter { focusedFolder.has($0) }
+		}
+		return selectedFeeds
 	}
 
 	func setIncluded(_ group: [Feed], _ included: Bool) {
