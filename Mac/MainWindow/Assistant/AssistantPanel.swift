@@ -28,7 +28,8 @@ struct AssistantButton: View {
 				.contentShape(Circle())
 		}
 		.buttonStyle(.plain)
-		.onHover { hovering = $0; hovering ? NSCursor.pointingHand.push() : NSCursor.pop() }
+		.onHover { hovering = $0 }
+		.pointerStyle(.link)
 		.help(model.unseenDigest != nil
 			  ? NSLocalizedString("Today's reading digest is ready (⌘J)", comment: "AI assistant")
 			  : String(format: NSLocalizedString("AI Assistant · %@ (⌘J)", comment: "AI assistant"), model.backend.title))
@@ -649,12 +650,6 @@ struct BrandLogo: View {
 
 extension View {
 	func pointingHand() -> some View {
-		onHover { inside in
-			if inside {
-				NSCursor.pointingHand.push()
-			} else {
-				NSCursor.pop()
-			}
-		}
+		pointerStyle(.link)
 	}
 }

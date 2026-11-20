@@ -125,10 +125,8 @@ private struct Card<Content: View>: View {
 				.contentShape(Rectangle())
 		}
 		.buttonStyle(.plain)
-		.onHover { inside in
-			hovering = inside
-			inside ? NSCursor.pointingHand.push() : NSCursor.pop()
-		}
+		.onHover { hovering = $0 }
+		.pointerStyle(.link)
 		// Hover turns the headline red rather than drawing a box, as on a news site.
 		.environment(\.newspaperHover, hovering)
 		.environment(\.newspaperRead, article.status.read)
@@ -361,6 +359,7 @@ struct NewspaperSources: View {
 					.help(NSLocalizedString("Take every source out of the paper", comment: "Newspaper"))
 			}
 			.buttonStyle(.borderless)
+			.pointerStyle(.link)
 			.font(.system(size: 11))
 			.padding(.horizontal, 14)
 			.padding(.top, 10)
@@ -396,6 +395,7 @@ private struct SourceRow: View {
 			.opacity(included ? 1 : 0.5)
 		}
 		.toggleStyle(.checkbox)
+		.pointerStyle(.link)
 		.accessibilityIdentifier("source-" + feed.feedID)
 	}
 }
@@ -414,6 +414,7 @@ struct NewspaperArticleBar: View {
 				.contentShape(Rectangle())
 			}
 			.buttonStyle(.plain)
+			.pointerStyle(.link)
 			.help(NSLocalizedString("Back to the paper (Esc)", comment: "Newspaper"))
 			.accessibilityIdentifier("newspaper-back")
 			Spacer()
