@@ -1558,7 +1558,7 @@ private extension MainWindowController {
 	}
 
 	func validateToggleArticleExtractor(_ item: NSValidatedUserInterfaceItem) -> Bool {
-		guard !AppDefaults.isDeveloperBuild else {
+		guard !AppDefaults.isDeveloperBuild || LocalArticleExtractor.isAvailable else {
 			return false
 		}
 
