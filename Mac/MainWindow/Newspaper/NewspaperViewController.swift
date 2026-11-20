@@ -12,13 +12,14 @@ import SwiftUI
 final class NewspaperViewController: NSViewController {
 
 	let model: NewspaperModel
+	private let translator = NewspaperTranslator()
 	private let timeline: NSViewController
-	private let detail: NSViewController
+	private let detail: DetailViewController
 	private let articleView = NSView()
 	private var keyMonitor: Any?
 	private(set) var isShowingArticle = false
 
-	init(model: NewspaperModel, timeline: NSViewController, detail: NSViewController) {
+	init(model: NewspaperModel, timeline: NSViewController, detail: DetailViewController) {
 		self.model = model
 		self.timeline = timeline
 		self.detail = detail
@@ -53,7 +54,10 @@ final class NewspaperViewController: NSViewController {
 		articleView.isHidden = true
 		articleView.frame = root.bounds
 		articleView.autoresizingMask = [.width, .height]
-		let bar = NSHostingView(rootView: NewspaperArticleBar { [weak self] in self?.hideArticle() })
+		translator.evaluate = { [weak detail] script in
+			await detail?.evaluateInArticle(script)
+		}
+		let bar = NSHostingView(rootView: NewspaperArticleBar(translator: translator) { [weak self] in self?.hideArticle() })
 		bar.translatesAutoresizingMaskIntoConstraints = false
 		addChild(detail)
 		detail.view.translatesAutoresizingMaskIntoConstraints = false
@@ -81,6 +85,11 @@ final class NewspaperViewController: NSViewController {
 			self.hideArticle()
 			return nil
 		}
+	}
+
+	// Another article is showing: its page starts untranslated.
+	func articleDidChange() {
+		translator.reset()
 	}
 
 	func showArticle() {
@@ -123,7 +132,7 @@ final class NewspaperViewController: NSViewController {
 			NSEvent.removeMonitor(monitor)
 			keyMonitor = nil
 		}
-		for pane in [timeline, detail] where pane.parent === self {
+		for pane in [timeline, detail as NSViewController] where pane.parent === self {
 			pane.view.removeFromSuperview()
 			pane.removeFromParent()
 			pane.view.isHidden = false

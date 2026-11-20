@@ -5,6 +5,7 @@
 
 import AppKit
 import SwiftUI
+import Translation
 import Account
 import Articles
 
@@ -486,8 +487,9 @@ private struct SourceRow: View {
 	}
 }
 
-// The bar over an opened article: back to the paper.
+// The bar over an opened article: back to the paper, and 翻譯.
 struct NewspaperArticleBar: View {
+	let translator: NewspaperTranslator
 	let close: () -> Void
 
 	var body: some View {
@@ -504,6 +506,47 @@ struct NewspaperArticleBar: View {
 			.help(NSLocalizedString("Back to the paper (Esc)", comment: "Newspaper"))
 			.accessibilityIdentifier("newspaper-back")
 			Spacer()
+			if let error = translator.error {
+				Text(error).font(.system(size: 11)).foregroundStyle(Paper.red).lineLimit(1)
+			}
+			if translator.isWorking {
+				HStack(spacing: 6) {
+					ThinkingDots(size: 4)
+					Text("翻譯中…").font(.system(size: 12))
+				}
+				.foregroundStyle(.secondary)
+			} else {
+				Button {
+					translator.toggle()
+				} label: {
+					HStack(spacing: 4) {
+						Image(systemName: "character.bubble").font(.system(size: 12))
+						Text(translator.isOn ? "顯示原文" : "翻譯").font(.system(size: 13, weight: .medium))
+					}
+					.padding(.horizontal, 8)
+					.padding(.vertical, 4)
+					.background(translator.isOn ? Paper.red.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: 6))
+					.contentShape(Rectangle())
+				}
+				.buttonStyle(.plain)
+				.pointerStyle(.link)
+				.help(translator.isOn ? "拿掉譯文，只看原文" : "用 macOS 內建翻譯譯成繁體中文，譯文放在每段原文下面（離線、免費）")
+				.accessibilityIdentifier("newspaper-translate")
+			}
+		}
+		.translationTask(translator.configuration) { session in
+			guard let prepared = await translator.prepare() else {
+				return
+			}
+			// The session belongs to this task alone; the compiler can't tell across Translation's API.
+			nonisolated(unsafe) let task = session
+			nonisolated(unsafe) let requests = prepared
+			do {
+				let responses = try await task.translations(from: requests)
+				await translator.apply(responses)
+			} catch {
+				translator.fail("翻譯失敗：" + error.localizedDescription)
+			}
 		}
 		.padding(.horizontal, 16)
 		.frame(height: 36)

@@ -122,6 +122,11 @@ final class DetailViewController: NSViewController, WKUIDelegate {
 		await currentWebViewController.fetchArticleText()
 	}
 
+	// Runs a function from main_mac.js in the article page; its result as a string.
+	func evaluateInArticle(_ script: String) async -> String? {
+		try? await currentWebViewController.webView.evaluateJavaScript(script) as? String
+	}
+
 	func canScrollDown() async -> Bool {
 		await currentWebViewController.canScrollDown()
 	}

@@ -761,6 +761,7 @@ extension MainWindowController: TimelineContainerViewControllerDelegate {
 
 		detailViewController?.setState(detailState, mode: mode)
 		updateStatusBarLink()
+		newspaperViewController?.articleDidChange()
 		if let articles, articles.count == 1, let article = articles.first {
 			mainWindowContentViewController.assistant.currentArticle = AssistantArticle(article)
 		} else {

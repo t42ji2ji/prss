@@ -59,6 +59,62 @@ function articleText() {
 	return body ? body.innerText : document.body.innerText;
 }
 
+// Translation (the newspaper's 翻譯 button): the innermost text blocks, tagged so each translation goes right after its block.
+function nnwTranslatableTexts() {
+	var body = document.getElementById("bodyContainer") || document.body;
+	var texts = [];
+	body.querySelectorAll("p, li, h1, h2, h3, h4, h5, h6, blockquote, figcaption").forEach(function(node) {
+		if (node.closest(".nnw-translation") || node.querySelector("p, li, blockquote, h1, h2, h3, h4")) {
+			return;
+		}
+		var text = node.innerText.trim();
+		if (!text) {
+			return;
+		}
+		node.setAttribute("data-nnw-tr", texts.length);
+		texts.push(text);
+	});
+	var title = document.querySelector(".articleTitle h1");
+	return JSON.stringify({title: title ? title.innerText.trim() : "", texts: texts});
+}
+
+function nnwInsertTranslations(json) {
+	var data = JSON.parse(json);
+	nnwRemoveTranslations();
+	if (!document.getElementById("nnw-translation-style")) {
+		var style = document.createElement("style");
+		style.id = "nnw-translation-style";
+		style.textContent = ".nnw-translation { opacity: 0.85; border-left: 2px solid #e34f3a; padding-left: 10px; margin-top: -0.3em; } " +
+			".nnw-translation-title { font-size: 1.35em; font-weight: 600; margin: 0.2em 0 0.8em; }";
+		document.head.appendChild(style);
+	}
+	var title = document.querySelector(".articleTitle h1");
+	if (title && data.title) {
+		var heading = document.createElement("div");
+		heading.className = "nnw-translation nnw-translation-title";
+		heading.textContent = data.title;
+		title.after(heading);
+	}
+	data.texts.forEach(function(text, i) {
+		var node = document.querySelector('[data-nnw-tr="' + i + '"]');
+		if (!node || !text) {
+			return;
+		}
+		var translation = document.createElement(node.tagName === "LI" ? "div" : "p");
+		translation.className = "nnw-translation";
+		translation.textContent = text;
+		if (node.tagName === "LI") {
+			node.appendChild(translation);
+		} else {
+			node.after(translation);
+		}
+	});
+}
+
+function nnwRemoveTranslations() {
+	document.querySelectorAll(".nnw-translation").forEach(function(node) { node.remove(); });
+}
+
 function postRenderProcessing() {
 	scrollDetection();
 	linkHover();
