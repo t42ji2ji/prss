@@ -152,7 +152,7 @@ extension EnvironmentValues {
 		set { self[HoverKey.self] = newValue }
 	}
 
-	// Read stories keep their pictures; only the headline steps back.
+	// Read stories look the same, with a check by their date.
 	var newspaperRead: Bool {
 		get { self[ReadKey.self] }
 		set { self[ReadKey.self] = newValue }
@@ -165,12 +165,11 @@ private struct Headline: View {
 	var color: Color = .primary
 	var lines = 4
 	@Environment(\.newspaperHover) private var hovering
-	@Environment(\.newspaperRead) private var read
 
 	var body: some View {
 		Text(text)
 			.font(font)
-			.foregroundStyle(hovering ? Paper.red : color.opacity(read ? 0.5 : 1))
+			.foregroundStyle(hovering ? Paper.red : color)
 			.lineLimit(lines)
 			.multilineTextAlignment(.leading)
 			.fixedSize(horizontal: false, vertical: true)
@@ -192,11 +191,19 @@ private struct SourceLabel: View {
 private struct Meta: View {
 	let article: Article
 	var color: Color = .secondary
+	@Environment(\.newspaperRead) private var read
 
 	var body: some View {
-		Text(article.logicalDatePublished, format: .relative(presentation: .named))
-			.font(Paper.meta)
-			.foregroundStyle(color)
+		HStack(spacing: 5) {
+			if read {
+				Image(systemName: "checkmark.circle.fill")
+					.foregroundStyle(.green)
+					.help(NSLocalizedString("Read", comment: "Newspaper"))
+			}
+			Text(article.logicalDatePublished, format: .relative(presentation: .named))
+				.foregroundStyle(color)
+		}
+		.font(Paper.meta)
 	}
 }
 
@@ -374,10 +381,11 @@ private struct SourceRow: View {
 
 	var body: some View {
 		let included = model.isIncluded(feed)
+		let _ = model.iconVersion
 		Toggle(isOn: Binding(get: { included }, set: { model.setIncluded(feed, $0) })) {
 			HStack(spacing: 6) {
 				if let icon = IconImageCache.shared.imageForFeed(feed)?.image {
-					Image(nsImage: icon).resizable().frame(width: 16, height: 16).clipShape(RoundedRectangle(cornerRadius: 3))
+					Image(nsImage: icon).resizable().aspectRatio(contentMode: .fit).frame(width: 18, height: 18).clipShape(RoundedRectangle(cornerRadius: 4))
 				}
 				Text(feed.nameForDisplay).lineLimit(1)
 				Spacer()

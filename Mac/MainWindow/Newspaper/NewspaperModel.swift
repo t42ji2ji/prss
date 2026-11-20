@@ -33,16 +33,22 @@ extension Notification.Name {
 	private(set) var articles: [Article] = []   // newest first
 	private(set) var visibleBlocks = 4
 	private(set) var imageVersion = 0   // bumped when a thumbnail arrives, so cards redraw
+	private(set) var iconVersion = 0   // bumped when a feed icon arrives, so the source list redraws
+	// Pictures found on the article's own page (og:image) for stories whose feed carries none; "" when the page has none.
+	private(set) var pageImages: [String: String] = NewspaperModel.loadPageImages()
 	private(set) var feeds: [Feed] = []
 	private(set) var excluded: Set<String> = Set(UserDefaults.standard.stringArray(forKey: "NewspaperExcludedFeeds") ?? [])
 
 	@ObservationIgnored var open: ((Article) -> Void)?
 	@ObservationIgnored var sourcesDidChange: (() -> Void)?
-	@ObservationIgnored private var imageURLs = [String: String]()
-	@ObservationIgnored private var noImage = Set<String>()
+	@ObservationIgnored private var pageImageQueue: [(id: String, link: String)] = []
+	@ObservationIgnored private var pageImageLookups = Set<String>()
+	@ObservationIgnored private var pageImageTasks = 0
+	@ObservationIgnored private var savePending = false
 
 	init() {
 		NotificationCenter.default.addObserver(self, selector: #selector(thumbnailDidBecomeAvailable(_:)), name: .thumbnailDidBecomeAvailable, object: nil)
+		NotificationCenter.default.addObserver(self, selector: #selector(feedIconDidChange(_:)), name: .feedIconImageDidChange, object: nil)
 		reloadFeeds()
 	}
 
@@ -51,6 +57,7 @@ extension Notification.Name {
 	func reloadFeeds() {
 		feeds = AccountManager.shared.activeAccounts.flatMap { $0.flattenedFeeds() }
 			.sorted { $0.nameForDisplay.localizedCaseInsensitiveCompare($1.nameForDisplay) == .orderedAscending }
+		IconImageCache.shared.prefetchImagesForFeeds(feeds)
 	}
 
 	var selectedFeeds: [Feed] {
@@ -85,6 +92,7 @@ extension Notification.Name {
 
 	func setArticles(_ new: [Article]) {
 		articles = new.sorted { $0.logicalDatePublished > $1.logicalDatePublished }
+		findPageImages()
 	}
 
 	func loadMore() {
@@ -92,6 +100,7 @@ extension Notification.Name {
 			return
 		}
 		visibleBlocks += 3
+		findPageImages()
 	}
 
 	// Pictures go where pictures show; the rest fill the column. Within a block, newest first.
@@ -125,19 +134,88 @@ extension Notification.Name {
 
 	// MARK: - Images
 
+	// The feed's own picture, else the one on the article's page.
 	func imageURL(_ article: Article) -> String? {
-		if let url = imageURLs[article.articleID] {
+		if let url = ArticleThumbnailFinder.shared.thumbnailURL(for: article, mode: .large) {
 			return url
 		}
-		if noImage.contains(article.articleID) {
+		guard let url = pageImages[article.articleID], !url.isEmpty else {
 			return nil
 		}
-		guard let url = ArticleThumbnailFinder.shared.thumbnailURL(for: article, mode: .large) else {
-			noImage.insert(article.articleID)
-			return nil
-		}
-		imageURLs[article.articleID] = url
 		return url
+	}
+
+	// Looks up page pictures for the stories on screen and the next blocks, a few pages at a time.
+	private func findPageImages() {
+		let upcoming = articles.prefix((visibleBlocks + 3) * Self.articlesPerBlock)
+		for article in upcoming where pageImages[article.articleID] == nil && !pageImageLookups.contains(article.articleID) {
+			guard ArticleThumbnailFinder.shared.thumbnailURL(for: article, mode: .large) == nil, let link = article.preferredLink else {
+				continue
+			}
+			pageImageLookups.insert(article.articleID)
+			pageImageQueue.append((article.articleID, link))
+		}
+		while pageImageTasks < 4, !pageImageQueue.isEmpty {
+			let next = pageImageQueue.removeFirst()
+			pageImageTasks += 1
+			Task {
+				let url = await Self.pageImage(next.link)
+				pageImageTasks -= 1
+				pageImages[next.id] = url ?? ""
+				schedulePageImageSave()
+				findPageImages()
+			}
+		}
+	}
+
+	nonisolated private static let metaImage = try? NSRegularExpression(
+		pattern: #"<meta[^>]+(?:property|name)\s*=\s*["'](?:og:image|og:image:url|twitter:image)["'][^>]*>"#, options: [.caseInsensitive])
+	nonisolated private static let contentAttribute = try? NSRegularExpression(pattern: #"content\s*=\s*["']([^"']+)["']"#, options: [.caseInsensitive])
+
+	nonisolated private static func pageImage(_ link: String) async -> String? {
+		guard let url = URL(string: link) else {
+			return nil
+		}
+		var request = URLRequest(url: url, timeoutInterval: 15)
+		request.setValue("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15", forHTTPHeaderField: "User-Agent")
+		guard let (data, response) = try? await URLSession.shared.data(for: request) else {
+			return nil
+		}
+		// The meta tags are in the head; no need to read a whole long page.
+		let html = String(decoding: data.prefix(400_000), as: UTF8.self)
+		let range = NSRange(html.startIndex..., in: html)
+		guard let tag = metaImage?.firstMatch(in: html, range: range).flatMap({ Range($0.range, in: html) }).map({ String(html[$0]) }),
+			  let value = contentAttribute?.firstMatch(in: tag, range: NSRange(tag.startIndex..., in: tag)).flatMap({ Range($0.range(at: 1), in: tag) }) else {
+			return nil
+		}
+		let raw = String(tag[value]).replacingOccurrences(of: "&amp;", with: "&")
+		return URL(string: raw, relativeTo: response.url ?? url)?.absoluteString
+	}
+
+	private static var pageImagesFile: URL {
+		FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+			.appendingPathComponent("NetNewsWire/NewspaperPageImages.json")
+	}
+
+	private static func loadPageImages() -> [String: String] {
+		guard let data = try? Data(contentsOf: pageImagesFile) else {
+			return [:]
+		}
+		return (try? JSONDecoder().decode([String: String].self, from: data)) ?? [:]
+	}
+
+	private func schedulePageImageSave() {
+		guard !savePending else {
+			return
+		}
+		savePending = true
+		Task {
+			try? await Task.sleep(for: .seconds(2))
+			savePending = false
+			if let data = try? JSONEncoder().encode(pageImages) {
+				try? data.write(to: Self.pageImagesFile, options: .atomic)
+			}
+		}
 	}
 
 	func image(_ article: Article) -> NSImage? {
@@ -150,5 +228,9 @@ extension Notification.Name {
 
 	@objc private func thumbnailDidBecomeAvailable(_ note: Notification) {
 		imageVersion += 1
+	}
+
+	@objc private func feedIconDidChange(_ note: Notification) {
+		iconVersion += 1
 	}
 }
