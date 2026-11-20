@@ -407,10 +407,21 @@ private extension DetailWebViewController {
 			rendering = ArticleRenderer.articleHTML(article: article, extractedArticle: extractedArticle, theme: theme, routesThumbnailImages: routesThumbnailImages)
 		}
 
+		// The newspaper eases each story in instead of cutting to it, and its "Loading…" only shows if extraction is slow.
+		var style = rendering.style
+		if AppDefaults.timelineLayout == .newspaper {
+			style += """
+			@keyframes nnwEaseIn { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+			@keyframes nnwFadeIn { from { opacity: 0; } to { opacity: 1; } }
+			body > :not(.systemMessage) { animation: nnwEaseIn 0.45s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+			.systemMessage { opacity: 0; animation: nnwFadeIn 0.4s ease 0.9s forwards; }
+			"""
+		}
+
 		let substitutions = [
 			"title": rendering.title,
 			"baseURL": rendering.baseURL,
-			"style": rendering.style,
+			"style": style,
 			"body": rendering.html
 		]
 

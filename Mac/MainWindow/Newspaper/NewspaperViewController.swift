@@ -152,12 +152,15 @@ final class NewspaperViewController: NSViewController {
 		}
 		isShowingArticle = true
 		let bounds = view.bounds
-		articleView.frame = bounds.offsetBy(dx: bounds.width, dy: 0)
+		// A short glide with a fade rather than a full-width slide, so the eye isn't dragged across the window.
+		articleView.frame = bounds.offsetBy(dx: min(bounds.width * 0.18, 160), dy: 0)
+		articleView.alphaValue = 0
 		articleView.isHidden = false
 		NSAnimationContext.runAnimationGroup { context in
-			context.duration = 0.22
-			context.timingFunction = CAMediaTimingFunction(name: .easeOut)
+			context.duration = 0.32
+			context.timingFunction = CAMediaTimingFunction(controlPoints: 0.2, 0.8, 0.2, 1)
 			articleView.animator().frame = bounds
+			articleView.animator().alphaValue = 1
 		}
 	}
 
@@ -169,9 +172,10 @@ final class NewspaperViewController: NSViewController {
 		lastArticleClosed = true
 		let bounds = view.bounds
 		NSAnimationContext.runAnimationGroup { context in
-			context.duration = 0.18
-			context.timingFunction = CAMediaTimingFunction(name: .easeIn)
-			articleView.animator().frame = bounds.offsetBy(dx: bounds.width, dy: 0)
+			context.duration = 0.22
+			context.timingFunction = CAMediaTimingFunction(controlPoints: 0.4, 0, 0.6, 1)
+			articleView.animator().frame = bounds.offsetBy(dx: min(bounds.width * 0.18, 160), dy: 0)
+			articleView.animator().alphaValue = 0
 		} completionHandler: {
 			MainActor.assumeIsolated {
 				if !self.isShowingArticle {

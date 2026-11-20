@@ -2012,6 +2012,9 @@ extension MainWindowController {
 			}
 			self?.newspaperViewController?.showArticle()
 		}
+		newspaperModel.closeArticle = { [weak self] in
+			self?.newspaperViewController?.hideArticle()
+		}
 		newspaperModel.sourcesDidChange = { [weak self] in
 			self?.applyNewspaperSources()
 		}

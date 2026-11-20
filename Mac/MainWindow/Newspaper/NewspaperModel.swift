@@ -54,6 +54,7 @@ extension Notification.Name {
 	@ObservationIgnored var continueDigest: ((UUID) -> Void)?
 	@ObservationIgnored var unsubscribe: ((Feed) -> Void)?
 	@ObservationIgnored var sourcesDidChange: (() -> Void)?
+	@ObservationIgnored var closeArticle: (() -> Void)?
 	@ObservationIgnored private var pageImageQueue: [(id: String, link: String)] = []
 	@ObservationIgnored private var pageImageLookups = Set<String>()
 	@ObservationIgnored private var pageImageTasks = 0
@@ -96,6 +97,22 @@ extension Notification.Name {
 		focusedFeed = feed
 		visibleBlocks = 4
 		sourcesDidChange?()
+	}
+
+	// One source's own page, from wherever the user is.
+	func openSource(_ feed: Feed) {
+		closeArticle?()
+		if focusedFeed?.feedID != feed.feedID {
+			focus(feed)
+		}
+	}
+
+	// Back to the front page of every ticked source, from a source's own page or an open story.
+	func showFrontPage() {
+		closeArticle?()
+		if focusedFeed != nil {
+			focus(nil)
+		}
 	}
 
 	// The feeds the timeline shows: the focused source alone, or every ticked one.

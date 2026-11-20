@@ -472,6 +472,23 @@ struct NewspaperSources: View {
 
 	var body: some View {
 		VStack(alignment: .leading, spacing: 0) {
+			Button(action: model.showFrontPage) {
+				HStack(spacing: 8) {
+					Image(systemName: "newspaper").font(.system(size: 13)).frame(width: 18)
+					Text("頭版").font(.system(size: 13, weight: .medium))
+					Spacer()
+				}
+				.padding(.horizontal, 8)
+				.padding(.vertical, 6)
+				.background(model.focusedFeed == nil ? Paper.red.opacity(0.15) : .clear, in: RoundedRectangle(cornerRadius: 6))
+				.contentShape(Rectangle())
+			}
+			.buttonStyle(.plain)
+			.pointerStyle(.link)
+			.help("回到所有來源的頭版")
+			.accessibilityIdentifier("newspaper-front-page")
+			.padding(.horizontal, 8)
+			.padding(.top, 10)
 			HStack {
 				Text(NSLocalizedString("Sources", comment: "Newspaper")).font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary)
 				Spacer()
@@ -503,23 +520,28 @@ private struct SourceRow: View {
 	var body: some View {
 		let included = model.isIncluded(feed)
 		let _ = model.iconVersion
-		Toggle(isOn: Binding(get: { included }, set: { model.setIncluded(feed, $0) })) {
-			HStack(spacing: 6) {
-				if let icon = IconImageCache.shared.imageForFeed(feed)?.image {
-					Image(nsImage: icon).resizable().aspectRatio(contentMode: .fit).frame(width: 18, height: 18).clipShape(RoundedRectangle(cornerRadius: 4))
-				}
-				Text(feed.nameForDisplay).lineLimit(1)
-				Spacer()
-				if feed.unreadCount > 0 {
-					Text("\(feed.unreadCount)").font(.system(size: 11)).foregroundStyle(.secondary)
-				}
+		// Clicking the row opens the source's own page; only the checkbox on the right puts it in or out of the paper.
+		HStack(spacing: 6) {
+			if let icon = IconImageCache.shared.imageForFeed(feed)?.image {
+				Image(nsImage: icon).resizable().aspectRatio(contentMode: .fit).frame(width: 18, height: 18).clipShape(RoundedRectangle(cornerRadius: 4))
 			}
-			.opacity(included ? 1 : 0.5)
+			Text(feed.nameForDisplay).lineLimit(1)
+			Spacer()
+			if feed.unreadCount > 0 {
+				Text("\(feed.unreadCount)").font(.system(size: 11)).foregroundStyle(.secondary)
+			}
+			Toggle("", isOn: Binding(get: { included }, set: { model.setIncluded(feed, $0) }))
+				.toggleStyle(.checkbox)
+				.labelsHidden()
+				.help(included ? "從頭版拿掉這個來源" : "放進頭版")
+				.accessibilityIdentifier("source-toggle-" + feed.feedID)
 		}
-		.toggleStyle(.checkbox)
+		.opacity(included ? 1 : 0.5)
+		.contentShape(Rectangle())
+		.onTapGesture { model.openSource(feed) }
 		.pointerStyle(.link)
 		.contextMenu {
-			Button("看這個來源的文章") { model.focus(feed) }
+			Button("看這個來源的文章") { model.openSource(feed) }
 			if let home = feed.homePageURL.flatMap(URL.init(string:)) {
 				Button("打開網站首頁") { NSWorkspace.shared.open(home) }
 			}
