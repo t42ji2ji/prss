@@ -17,7 +17,11 @@ final class NewspaperViewController: NSViewController {
 	private let detail: DetailViewController
 	private let articleView = NSView()
 	private var keyMonitor: Any?
+	private var navigationMonitor: Any?
 	private(set) var isShowingArticle = false
+	private var lastArticleClosed = false   // forward (mouse button, swipe, ⌘]) reopens it
+	private var swipeX: CGFloat = 0         // a two-finger horizontal swipe in progress
+	private var swipeDone = false
 
 	init(model: NewspaperModel, timeline: NSViewController, detail: DetailViewController) {
 		self.model = model
@@ -76,6 +80,56 @@ final class NewspaperViewController: NSViewController {
 		root.addSubview(articleView)
 		view = root
 
+		// Back and forward like a browser: the mouse's side buttons, a swipe, ⌘[ and ⌘].
+		navigationMonitor = NSEvent.addLocalMonitorForEvents(matching: [.otherMouseDown, .swipe, .keyDown, .scrollWheel]) { [weak self] event in
+			guard let self, event.window === self.view.window else {
+				return event
+			}
+			var back = false, forward = false
+			switch event.type {
+			case .otherMouseDown:
+				back = event.buttonNumber == 3
+				forward = event.buttonNumber == 4
+			case .swipe:
+				back = event.deltaX > 0
+				forward = event.deltaX < 0
+			case .scrollWheel:
+				// Two fingers sideways, like Safari's back and forward; mostly-vertical scrolling is left alone.
+				if event.phase == .began {
+					swipeX = 0
+					swipeDone = false
+				}
+				guard event.phase == .changed, !swipeDone, abs(event.scrollingDeltaX) > abs(event.scrollingDeltaY) * 2 else {
+					return event
+				}
+				swipeX += event.scrollingDeltaX
+				if swipeX > 140 {
+					back = true
+					swipeDone = true
+				} else if swipeX < -140 {
+					forward = true
+					swipeDone = true
+				}
+			case .keyDown:
+				guard event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command else {
+					return event
+				}
+				back = event.charactersIgnoringModifiers == "["
+				forward = event.charactersIgnoringModifiers == "]"
+			default:
+				break
+			}
+			if back, self.isShowingArticle {
+				self.hideArticle()
+				return nil
+			}
+			if forward, !self.isShowingArticle, self.lastArticleClosed {
+				self.showArticle()
+				return nil
+			}
+			return event
+		}
+
 		// Esc goes back to the paper, unless a text field (the AI composer, search) has the keyboard.
 		keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
 			guard let self, event.keyCode == 53, self.isShowingArticle, event.window === self.view.window,
@@ -112,6 +166,7 @@ final class NewspaperViewController: NSViewController {
 			return
 		}
 		isShowingArticle = false
+		lastArticleClosed = true
 		let bounds = view.bounds
 		NSAnimationContext.runAnimationGroup { context in
 			context.duration = 0.18
@@ -128,10 +183,11 @@ final class NewspaperViewController: NSViewController {
 
 	// The panes go back to being parentless, for the other layouts' split views.
 	func releasePanes() {
-		if let monitor = keyMonitor {
+		for monitor in [keyMonitor, navigationMonitor].compactMap({ $0 }) {
 			NSEvent.removeMonitor(monitor)
-			keyMonitor = nil
 		}
+		keyMonitor = nil
+		navigationMonitor = nil
 		for pane in [timeline, detail as NSViewController] where pane.parent === self {
 			pane.view.removeFromSuperview()
 			pane.removeFromParent()

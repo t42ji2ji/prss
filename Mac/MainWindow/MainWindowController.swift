@@ -745,7 +745,8 @@ extension MainWindowController: TimelineContainerViewControllerDelegate {
 		if let articles = articles {
 			if articles.count == 1 {
 				activityManager.reading(feed: nil, article: articles.first)
-				if articles.first?.feed?.readerViewAlwaysEnabled == true {
+				// The newspaper opens every story in Reader View.
+				if articles.first?.feed?.readerViewAlwaysEnabled == true || timelineLayout == .newspaper {
 					detailState = .loading
 					startArticleExtractorForCurrentLink()
 				} else {
