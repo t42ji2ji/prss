@@ -9,15 +9,21 @@ import Translation
 import Account
 import Articles
 
-// Proportions and colors follow the front-page reference she picked: a bold geometric headline face, small red
-// section labels (here: the feed), thin black rules over each column, and a black panel for the wide feature.
+// A modern front page: soft gray canvas, rounded white cards with large pictures and gentle shadows,
+// a hero story with its title over the picture, and the morning brief on top.
 enum Paper {
 	static let red = Color(red: 0.89, green: 0.31, blue: 0.23)
-	static func headline(_ size: CGFloat) -> Font { .custom("Avenir Next", size: size).weight(.bold) }
-	static func title(_ size: CGFloat) -> Font { .custom("Avenir Next", size: size).weight(.semibold) }
-	static let label = Font.system(size: 10, weight: .semibold)
-	static let meta = Font.system(size: 11)
-	static let maxWidth: CGFloat = 1120
+	static let radius: CGFloat = 16
+	static func headline(_ size: CGFloat) -> Font { .system(size: size, weight: .bold) }
+	static func title(_ size: CGFloat) -> Font { .system(size: size, weight: .semibold) }
+	static let meta = Font.system(size: 12)
+	static let maxWidth: CGFloat = 1180
+	static let canvas = Color(nsColor: NSColor(name: nil) { appearance in
+		appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? NSColor(white: 0.09, alpha: 1) : NSColor(red: 0.957, green: 0.957, blue: 0.965, alpha: 1)
+	})
+	static let card = Color(nsColor: NSColor(name: nil) { appearance in
+		appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? NSColor(white: 0.15, alpha: 1) : .white
+	})
 }
 
 struct NewspaperView: View {
@@ -26,13 +32,11 @@ struct NewspaperView: View {
 	var body: some View {
 		GeometryReader { geometry in
 			ScrollView {
-				LazyVStack(alignment: .leading, spacing: 44) {
+				LazyVStack(alignment: .leading, spacing: 28) {
 					Masthead(model: model)
 					TodayBrief(model: model, width: min(geometry.size.width - 64, Paper.maxWidth))
 					if model.articles.isEmpty {
-						Text(model.selectedFeeds.isEmpty
-							 ? NSLocalizedString("Tick the sources for your paper in the sidebar.", comment: "Newspaper")
-							 : NSLocalizedString("No articles from these sources yet.", comment: "Newspaper"))
+						Text(model.selectedFeeds.isEmpty ? "在左邊勾選要放進報紙的來源。" : "這些來源還沒有文章。")
 							.font(.system(size: 15))
 							.foregroundStyle(.secondary)
 					}
@@ -49,11 +53,12 @@ struct NewspaperView: View {
 				}
 				.frame(maxWidth: Paper.maxWidth)
 				.padding(.horizontal, 32)
-				.padding(.vertical, 28)
+				.padding(.top, 24)
+				.padding(.bottom, 48)
 				.frame(maxWidth: .infinity)
 			}
 		}
-		.background(Color(nsColor: .textBackgroundColor))
+		.background(Paper.canvas)
 	}
 }
 
@@ -61,17 +66,19 @@ private struct Masthead: View {
 	let model: NewspaperModel
 
 	var body: some View {
-		VStack(alignment: .leading, spacing: 10) {
-			HStack(alignment: .lastTextBaseline) {
-				Text(Date.now, format: .dateTime.weekday(.wide).month(.wide).day())
-					.font(Paper.headline(28))
-				Spacer()
-				let unread = model.articles.filter { !$0.status.read }.count
-				Text(String(format: NSLocalizedString("%ld unread · %ld sources", comment: "Newspaper"), unread, model.selectedFeeds.count))
-					.font(Paper.meta)
-					.foregroundStyle(.secondary)
+		HStack(alignment: .lastTextBaseline) {
+			VStack(alignment: .leading, spacing: 2) {
+				Text(Date.now, format: .dateTime.weekday(.wide).locale(Locale(identifier: "zh-Hant-TW")))
+					.font(.system(size: 13, weight: .semibold))
+					.foregroundStyle(Paper.red)
+				Text(Date.now, format: .dateTime.month(.defaultDigits).day().locale(Locale(identifier: "zh-Hant-TW")))
+					.font(Paper.headline(34))
 			}
-			Rectangle().fill(Color.primary).frame(height: 2)
+			Spacer()
+			let unread = model.articles.filter { !$0.status.read }.count
+			Text("\(unread) 篇未讀 · \(model.selectedFeeds.count) 個來源")
+				.font(Paper.meta)
+				.foregroundStyle(.secondary)
 		}
 	}
 }
@@ -80,11 +87,14 @@ private struct Masthead: View {
 private struct TodayBrief: View {
 	let model: NewspaperModel
 	let width: CGFloat
+	@State private var expanded = false
 
 	var body: some View {
-		let side = VStack(alignment: .leading, spacing: 12) {
-			Text("今日重點")
-				.font(Paper.headline(26))
+		let side = VStack(alignment: .leading, spacing: 10) {
+			HStack(spacing: 6) {
+				Image(systemName: "sparkles").foregroundStyle(Paper.red)
+				Text("今日重點").font(Paper.headline(22))
+			}
 			if let digest = model.digest {
 				Text(digest.updated, format: .dateTime.month().day().hour().minute())
 					.font(Paper.meta)
@@ -96,53 +106,62 @@ private struct TodayBrief: View {
 					Text("整理中…").font(.system(size: 12))
 				}
 				.foregroundStyle(.secondary)
+				.padding(.top, 4)
 			} else {
-				Button(model.digestIsToday ? "重新整理" : "整理今天的重點") { model.runDigest() }
-					.buttonStyle(.link)
-					.font(.system(size: 13, weight: .medium))
-					.pointerStyle(.link)
-					.help("讓 AI 讀過去 24 小時的新文章，重寫這一段（約 15–60 秒）")
+				PillButton(title: model.digestIsToday ? "重新整理" : "整理今天的重點", symbol: "arrow.clockwise",
+						   help: "讓 AI 讀過去 24 小時的新文章，重寫這一段（約 15–60 秒）") { model.runDigest() }
 					.accessibilityIdentifier("digest-run")
+					.padding(.top, 4)
 			}
 			if let digest = model.digest {
-				Button("在 AI 側欄接著聊") { model.continueDigest?(digest.id) }
-					.buttonStyle(.link)
-					.font(.system(size: 13, weight: .medium))
-					.pointerStyle(.link)
-					.help("打開 AI 側欄，接著這份重點討論")
+				PillButton(title: "在 AI 側欄接著聊", symbol: "bubble.left.and.text.bubble.right",
+						   help: "打開 AI 側欄，接著這份重點討論") { model.continueDigest?(digest.id) }
 			}
 			if let error = model.digestError {
 				Text(error).font(.system(size: 11)).foregroundStyle(Paper.red)
 			}
 		}
-		VStack(alignment: .leading, spacing: 0) {
-			Rectangle().fill(Paper.red).frame(height: 3)
-			Group {
-				if width >= 760 {
-					HStack(alignment: .top, spacing: 40) {
-						side.frame(width: 200, alignment: .leading)
-						brief
-					}
-				} else {
-					VStack(alignment: .leading, spacing: 18) {
-						side
-						brief
-					}
+		Group {
+			if width >= 760 {
+				HStack(alignment: .top, spacing: 36) {
+					side.frame(width: 190, alignment: .leading)
+					brief
+				}
+			} else {
+				VStack(alignment: .leading, spacing: 16) {
+					side
+					brief
 				}
 			}
-			.padding(.vertical, 22)
-			Rectangle().fill(Color.primary).frame(height: 1)
 		}
+		.padding(26)
+		.frame(maxWidth: .infinity, alignment: .leading)
+		.background(Paper.card, in: RoundedRectangle(cornerRadius: Paper.radius + 4))
+		.overlay(alignment: .top) {
+			LinearGradient(colors: [Paper.red, .orange, .pink], startPoint: .leading, endPoint: .trailing)
+				.frame(height: 4)
+				.clipShape(UnevenRoundedRectangle(topLeadingRadius: Paper.radius + 4, topTrailingRadius: Paper.radius + 4))
+		}
+		.shadow(color: .black.opacity(0.06), radius: 14, y: 4)
 	}
 
 	@ViewBuilder private var brief: some View {
 		if let digest = model.digest {
-			Text(Markdown.attributed(digest.text))
-				.font(.system(size: 15))
-				.lineSpacing(6)
-				.textSelection(.enabled)
-				.tint(Paper.red)
-				.frame(maxWidth: 720, alignment: .leading)
+			VStack(alignment: .leading, spacing: 10) {
+				Text(Markdown.attributed(digest.text))
+					.font(.system(size: 15))
+					.lineSpacing(6)
+					.lineLimit(expanded ? nil : 9)
+					.textSelection(.enabled)
+					.tint(Paper.red)
+				Button(expanded ? "收合" : "展開全文") { withAnimation(.easeOut(duration: 0.2)) { expanded.toggle() } }
+					.buttonStyle(.link)
+					.font(.system(size: 13, weight: .medium))
+					.tint(Paper.red)
+					.pointerStyle(.link)
+					.accessibilityIdentifier("digest-expand")
+			}
+			.frame(maxWidth: 720, alignment: .leading)
 				.environment(\.openURL, OpenURLAction { url in
 					guard let article = model.article(for: url) else {
 						return .systemAction
@@ -152,12 +171,37 @@ private struct TodayBrief: View {
 				})
 				.opacity(model.digestRunning ? 0.4 : 1)
 		} else {
-			Text("還沒有今天的重點。按左邊的「整理今天的重點」，AI 會讀過去 24 小時的新文章，用中文整理給你；之後每天早上 7:30 會自動整理。")
+			Text("還沒有今天的重點。按「整理今天的重點」，AI 會讀過去 24 小時的新文章，用中文整理給你；之後每天早上 7:30 會自動整理。")
 				.font(.system(size: 15))
 				.lineSpacing(6)
 				.foregroundStyle(.secondary)
 				.frame(maxWidth: 720, alignment: .leading)
 		}
+	}
+}
+
+private struct PillButton: View {
+	let title: String
+	let symbol: String
+	let help: String
+	let action: () -> Void
+	@State private var hovering = false
+
+	var body: some View {
+		Button(action: action) {
+			HStack(spacing: 5) {
+				Image(systemName: symbol).font(.system(size: 11, weight: .semibold))
+				Text(title).font(.system(size: 12, weight: .medium))
+			}
+			.padding(.horizontal, 10)
+			.padding(.vertical, 6)
+			.background(Color.primary.opacity(hovering ? 0.1 : 0.05), in: Capsule())
+			.contentShape(Capsule())
+		}
+		.buttonStyle(.plain)
+		.onHover { hovering = $0 }
+		.pointerStyle(.link)
+		.help(help)
 	}
 }
 
@@ -167,30 +211,28 @@ private struct BlockView: View {
 	let width: CGFloat
 
 	var body: some View {
-		VStack(alignment: .leading, spacing: 36) {
+		let gap: CGFloat = 20
+		VStack(alignment: .leading, spacing: gap) {
 			if width >= 860 {
-				HStack(alignment: .top, spacing: 24) {
-					LeadCard(article: block.lead, model: model).frame(width: floor(width * 0.42))
-					VStack(alignment: .leading, spacing: 28) {
-						ForEach(block.pictures, id: \.articleID) { PictureCard(article: $0, model: model) }
+				let sideWidth = floor((width - gap) / 3)
+				HStack(alignment: .top, spacing: gap) {
+					HeroCard(article: block.hero, model: model, height: 2 * 210 + gap)
+					VStack(spacing: gap) {
+						ForEach(block.side, id: \.articleID) { SideCard(article: $0, model: model) }
 					}
-					.frame(width: floor(width * 0.25))
-					VStack(alignment: .leading, spacing: 0) {
-						ForEach(block.column, id: \.articleID) { ColumnItem(article: $0, model: model) }
-					}
-					.frame(maxWidth: .infinity)
+					.frame(width: sideWidth)
 				}
 			} else {
-				LeadCard(article: block.lead, model: model)
-				HStack(alignment: .top, spacing: 20) {
-					ForEach(block.pictures, id: \.articleID) { PictureCard(article: $0, model: model).frame(maxWidth: .infinity) }
-				}
-				VStack(alignment: .leading, spacing: 0) {
-					ForEach(block.column, id: \.articleID) { ColumnItem(article: $0, model: model) }
+				HeroCard(article: block.hero, model: model, height: 340)
+				HStack(alignment: .top, spacing: gap) {
+					ForEach(block.side, id: \.articleID) { SideCard(article: $0, model: model) }
 				}
 			}
-			if let feature = block.feature {
-				FeatureCard(article: feature, model: model, wide: width >= 700)
+			if !block.row.isEmpty {
+				let columns = width >= 860 ? 3 : 2
+				LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: gap, alignment: .top), count: columns), spacing: gap) {
+					ForEach(block.row, id: \.articleID) { RowCard(article: $0, model: model) }
+				}
 			}
 		}
 	}
@@ -201,6 +243,7 @@ private struct BlockView: View {
 private struct Card<Content: View>: View {
 	let article: Article
 	let model: NewspaperModel
+	var plain = false   // the hero draws its own background
 	@ViewBuilder let content: Content
 	@State private var hovering = false
 
@@ -209,13 +252,17 @@ private struct Card<Content: View>: View {
 			model.open?(article)
 		} label: {
 			content
-				.contentShape(Rectangle())
+				.frame(maxWidth: .infinity, alignment: .topLeading)
+				.background(plain ? Color.clear : Paper.card)
+				.clipShape(RoundedRectangle(cornerRadius: Paper.radius))
+				.shadow(color: .black.opacity(hovering ? 0.14 : 0.06), radius: hovering ? 18 : 10, y: hovering ? 8 : 3)
+				.scaleEffect(hovering ? 1.01 : 1)
+				.animation(.easeOut(duration: 0.15), value: hovering)
+				.contentShape(RoundedRectangle(cornerRadius: Paper.radius))
 		}
 		.buttonStyle(.plain)
 		.onHover { hovering = $0 }
 		.pointerStyle(.link)
-		// Hover turns the headline red rather than drawing a box, as on a news site.
-		.environment(\.newspaperHover, hovering)
 		.environment(\.newspaperRead, article.status.read)
 		.accessibilityIdentifier("article-" + article.articleID)
 		.accessibilityLabel(article.title ?? "")
@@ -223,20 +270,11 @@ private struct Card<Content: View>: View {
 	}
 }
 
-private struct HoverKey: EnvironmentKey {
-	static let defaultValue = false
-}
-
 private struct ReadKey: EnvironmentKey {
 	static let defaultValue = false
 }
 
 extension EnvironmentValues {
-	var newspaperHover: Bool {
-		get { self[HoverKey.self] }
-		set { self[HoverKey.self] = newValue }
-	}
-
 	// Read stories look the same, with a check by their date.
 	var newspaperRead: Bool {
 		get { self[ReadKey.self] }
@@ -244,51 +282,31 @@ extension EnvironmentValues {
 	}
 }
 
-private struct Headline: View {
-	let text: String
-	let font: Font
-	var color: Color = .primary
-	var lines = 4
-	@Environment(\.newspaperHover) private var hovering
-
-	var body: some View {
-		Text(text)
-			.font(font)
-			.foregroundStyle(hovering ? Paper.red : color)
-			.lineLimit(lines)
-			.multilineTextAlignment(.leading)
-			.fixedSize(horizontal: false, vertical: true)
-	}
-}
-
-private struct SourceLabel: View {
+// The feed's icon and name, then how long ago, then a check when read.
+private struct Byline: View {
 	let article: Article
-
-	var body: some View {
-		Text((article.feed?.nameForDisplay ?? "").uppercased())
-			.font(Paper.label)
-			.tracking(0.6)
-			.foregroundStyle(Paper.red)
-			.lineLimit(1)
-	}
-}
-
-private struct Meta: View {
-	let article: Article
-	var color: Color = .secondary
+	let model: NewspaperModel
+	var light = false
 	@Environment(\.newspaperRead) private var read
 
 	var body: some View {
-		HStack(spacing: 5) {
+		let _ = model.iconVersion
+		HStack(spacing: 6) {
+			if let feed = article.feed, let icon = IconImageCache.shared.imageForFeed(feed)?.image {
+				Image(nsImage: icon).resizable().aspectRatio(contentMode: .fit).frame(width: 14, height: 14)
+					.clipShape(RoundedRectangle(cornerRadius: 3))
+			}
+			Text(article.feed?.nameForDisplay ?? "").fontWeight(.semibold).lineLimit(1)
+			Text("·")
+			Text(article.logicalDatePublished, format: .relative(presentation: .named)).lineLimit(1)
 			if read {
 				Image(systemName: "checkmark.circle.fill")
 					.foregroundStyle(.green)
-					.help(NSLocalizedString("Read", comment: "Newspaper"))
+					.help("已讀")
 			}
-			Text(article.logicalDatePublished, format: .relative(presentation: .named))
-				.foregroundStyle(color)
 		}
 		.font(Paper.meta)
+		.foregroundStyle(light ? Color.white.opacity(0.85) : Color.secondary)
 	}
 }
 
@@ -298,7 +316,7 @@ private struct Picture: View {
 	let height: CGFloat
 
 	var body: some View {
-		Color(nsColor: .quaternaryLabelColor).opacity(0.25)
+		Placeholder(article: article)
 			.frame(height: height)
 			.frame(maxWidth: .infinity)
 			.overlay {
@@ -312,6 +330,18 @@ private struct Picture: View {
 	}
 }
 
+// A soft gradient in the feed's own hue while the picture loads, or when there is none.
+private struct Placeholder: View {
+	let article: Article
+
+	var body: some View {
+		let name = article.feed?.nameForDisplay ?? ""
+		let hue = Double(name.unicodeScalars.reduce(0) { ($0 &* 31 &+ Int($1.value)) % 360 }) / 360   // stable across launches
+		LinearGradient(colors: [Color(hue: hue, saturation: 0.35, brightness: 0.95), Color(hue: hue + 0.08, saturation: 0.5, brightness: 0.8)],
+					   startPoint: .topLeading, endPoint: .bottomTrailing)
+	}
+}
+
 @MainActor private func title(_ article: Article) -> String {
 	let t = article.title?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
 	return t.isEmpty ? ArticleStringFormatter.shared.truncatedSummary(article) : t
@@ -321,111 +351,85 @@ private struct Picture: View {
 	ArticleStringFormatter.shared.truncatedSummary(article)
 }
 
-private struct LeadCard: View {
+private struct HeroCard: View {
+	let article: Article
+	let model: NewspaperModel
+	let height: CGFloat
+
+	var body: some View {
+		Card(article: article, model: model, plain: true) {
+			ZStack(alignment: .bottomLeading) {
+				Picture(article: article, model: model, height: height)
+				LinearGradient(colors: [.clear, .black.opacity(0.75)], startPoint: .center, endPoint: .bottom)
+				VStack(alignment: .leading, spacing: 10) {
+					Byline(article: article, model: model, light: true)
+					Text(title(article))
+						.font(Paper.headline(30))
+						.foregroundStyle(.white)
+						.lineLimit(3)
+						.multilineTextAlignment(.leading)
+					let text = summary(article)
+					if !text.isEmpty {
+						Text(text)
+							.font(.system(size: 14))
+							.foregroundStyle(.white.opacity(0.85))
+							.lineLimit(2)
+					}
+				}
+				.padding(24)
+			}
+			.frame(height: height)
+		}
+	}
+}
+
+private struct SideCard: View {
 	let article: Article
 	let model: NewspaperModel
 
 	var body: some View {
 		Card(article: article, model: model) {
 			VStack(alignment: .leading, spacing: 0) {
-				Rectangle().fill(Color.primary).frame(height: 2)
-				VStack(alignment: .leading, spacing: 14) {
-					SourceLabel(article: article)
-					Headline(text: title(article), font: Paper.headline(30), lines: 5)
-					Meta(article: article)
+				Picture(article: article, model: model, height: 118)
+				VStack(alignment: .leading, spacing: 6) {
+					Byline(article: article, model: model)
+					Text(title(article))
+						.font(Paper.title(15))
+						.foregroundStyle(.primary)
+						.lineLimit(2)
+						.multilineTextAlignment(.leading)
+						.frame(maxWidth: .infinity, alignment: .leading)
 				}
-				.padding(.vertical, 18)
-				if model.imageURL(article) != nil {
-					Picture(article: article, model: model, height: 300)
-				} else {
+				.padding(14)
+			}
+			.frame(height: 210, alignment: .top)
+		}
+	}
+}
+
+private struct RowCard: View {
+	let article: Article
+	let model: NewspaperModel
+
+	var body: some View {
+		Card(article: article, model: model) {
+			VStack(alignment: .leading, spacing: 0) {
+				Picture(article: article, model: model, height: 150)
+				VStack(alignment: .leading, spacing: 8) {
+					Byline(article: article, model: model)
+					Text(title(article))
+						.font(Paper.title(17))
+						.foregroundStyle(.primary)
+						.lineLimit(3)
+						.multilineTextAlignment(.leading)
 					Text(summary(article))
-						.font(.system(size: 15))
-						.lineSpacing(4)
+						.font(.system(size: 13))
 						.foregroundStyle(.secondary)
-						.lineLimit(8)
+						.lineLimit(2)
 				}
+				.padding(16)
 			}
-		}
-	}
-}
-
-private struct PictureCard: View {
-	let article: Article
-	let model: NewspaperModel
-
-	var body: some View {
-		Card(article: article, model: model) {
-			VStack(alignment: .leading, spacing: 10) {
-				if model.imageURL(article) != nil {
-					Picture(article: article, model: model, height: 150)
-				} else {
-					Rectangle().fill(Color.primary).frame(height: 1)
-				}
-				SourceLabel(article: article)
-				Headline(text: title(article), font: Paper.title(17))
-				if model.imageURL(article) == nil {
-					Text(summary(article)).font(.system(size: 13)).foregroundStyle(.secondary).lineLimit(4)
-				}
-				Meta(article: article)
-			}
-		}
-	}
-}
-
-private struct ColumnItem: View {
-	let article: Article
-	let model: NewspaperModel
-
-	var body: some View {
-		Card(article: article, model: model) {
-			VStack(alignment: .leading, spacing: 8) {
-				Rectangle().fill(Color.primary).frame(height: 1)
-				SourceLabel(article: article).padding(.top, 6)
-				HStack(alignment: .top, spacing: 10) {
-					if model.imageURL(article) != nil {
-						Picture(article: article, model: model, height: 52).frame(width: 52)
-					}
-					Headline(text: title(article), font: Paper.title(15))
-				}
-				Meta(article: article).padding(.bottom, 14)
-			}
-		}
-	}
-}
-
-private struct FeatureCard: View {
-	let article: Article
-	let model: NewspaperModel
-	let wide: Bool
-
-	var body: some View {
-		Card(article: article, model: model) {
-			let panel = VStack(alignment: .leading, spacing: 12) {
-				SourceLabel(article: article)
-				Headline(text: title(article), font: Paper.headline(24), color: .white, lines: 5)
-				Text(summary(article))
-					.font(.system(size: 13))
-					.lineSpacing(3)
-					.foregroundStyle(.white.opacity(0.75))
-					.lineLimit(5)
-				Meta(article: article, color: .white.opacity(0.5))
-			}
-			.padding(20)
-			.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-			.background(Color(white: 0.06))
-			if model.image(article) == nil {
-				panel   // no picture (yet, or it failed): the panel takes the row
-			} else if wide {
-				HStack(spacing: 0) {
-					Picture(article: article, model: model, height: 320).frame(maxWidth: .infinity)
-					panel.frame(width: 340, height: 320)
-				}
-			} else {
-				VStack(spacing: 0) {
-					Picture(article: article, model: model, height: 220)
-					panel
-				}
-			}
+			.frame(height: 300, alignment: .top)
 		}
 	}
 }

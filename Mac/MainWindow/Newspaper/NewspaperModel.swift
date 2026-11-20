@@ -19,16 +19,15 @@ extension Notification.Name {
 // Reader View and the AI panel all work as in the other layouts.
 @MainActor @Observable final class NewspaperModel {
 
-	// One screenful: a lead story, two picture stories, a column of short items, and a wide feature.
+	// One screenful: a hero story, two stories beside it, and a row of three.
 	struct Block: Identifiable {
 		let id: String
-		let lead: Article
-		let pictures: [Article]
-		let column: [Article]
-		let feature: Article?
+		let hero: Article
+		let side: [Article]
+		let row: [Article]
 	}
 
-	static let articlesPerBlock = 8
+	static let articlesPerBlock = 6
 
 	private(set) var articles: [Article] = []   // newest first
 	private(set) var visibleBlocks = 4
@@ -116,7 +115,7 @@ extension Notification.Name {
 		findPageImages()
 	}
 
-	// Pictures go where pictures show; the rest fill the column. Within a block, newest first.
+	// Pictures go where pictures show biggest; within a block, newest first.
 	var blocks: [Block] {
 		var result: [Block] = []
 		var rest = articles.prefix(visibleBlocks * Self.articlesPerBlock)[...]
@@ -134,13 +133,12 @@ extension Notification.Name {
 				}
 				return pictured.isEmpty ? nil : pictured.removeFirst()
 			}
-			guard let lead = next(true) else {
+			guard let hero = next(true) else {
 				break
 			}
-			let pictures = [next(true), next(true)].compactMap { $0 }
-			let feature = chunk.count == Self.articlesPerBlock ? next(true) : nil
-			let column = (pictured + plain).sorted { $0.logicalDatePublished > $1.logicalDatePublished }
-			result.append(Block(id: lead.articleID, lead: lead, pictures: pictures, column: column, feature: feature))
+			let side = [next(true), next(true)].compactMap { $0 }
+			let row = (pictured + plain).sorted { $0.logicalDatePublished > $1.logicalDatePublished }
+			result.append(Block(id: hero.articleID, hero: hero, side: side, row: row))
 		}
 		return result
 	}
