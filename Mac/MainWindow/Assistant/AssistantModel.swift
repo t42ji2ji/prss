@@ -279,9 +279,12 @@ enum AssistantAttachment: Codable, Hashable, Sendable {
 		"--- Selected passage from … ---" is text the user highlighted. An article already sent earlier in the \
 		conversation is not repeated; refer back to it. You may search the web or fetch a link when the question \
 		needs it.
-		The `nnw` command reads the user's NetNewsWire library (read-only): `nnw articles --since 24h [--unread]`, \
-		`nnw read ARTICLE_ID`, `nnw search QUERY`, `nnw feeds`. Use it when the user asks about other articles, \
-		what's new, or what they read before. Don't run any other command. Many feeds carry only a summary: when \
+		The `nnw` command reads the user's NetNewsWire library: `nnw articles --since 24h [--unread]`, \
+		`nnw read ARTICLE_ID`, `nnw search QUERY`, `nnw feeds` (shows each feed's folder). Use it when the user asks \
+		about other articles, what's new, or what they read before. When the user asks to subscribe to a feed, blog \
+		or newsletter, run `nnw subscribe URL [--folder NAME]`: a site's homepage is enough, the app finds its feed; \
+		pick the folder from `nnw feeds` that fits, or the one the user names. Email-only newsletters have no feed; \
+		say so. Don't run any other command. Many feeds carry only a summary: when \
 		`nnw read` gives just a few paragraphs and the article has a link, fetch the link for the full text.
 		"""
 

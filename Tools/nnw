@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
-"""nnw: read-only access to NetNewsWire's feeds and articles, for Claude Code / Codex.
+"""nnw: access to PRSS's feeds and articles, for Claude Code / Codex.
 
-  nnw feeds                         subscribed feeds with unread counts
+  nnw feeds                         subscribed feeds with folder and unread counts
   nnw articles [--since 24h] [--unread] [--starred] [--feed TEXT] [--limit N] [--json]
   nnw read ARTICLE_ID [--max N]     one article's full text
   nnw search QUERY [--limit N]      full-text search over titles and bodies
+  nnw subscribe URL [--folder NAME] subscribe to a feed or a site's feed (PRSS finds it from the page)
 
-Only articles from feeds still in the subscription list are shown. Nothing is ever written.
+Only articles from feeds still in the subscription list are shown. Only `subscribe` changes anything:
+it asks the running PRSS app to add the feed, so the app stays the only writer.
 """
-import argparse, json, os, re, sqlite3, sys, time, urllib.parse
+import argparse, json, os, re, sqlite3, subprocess, sys, time, urllib.parse
 import xml.etree.ElementTree as ET
 from html.parser import HTMLParser
 
@@ -35,6 +37,45 @@ def accounts():
         conn.row_factory = sqlite3.Row
         yield name, conn, feeds
 
+
+def folders(account):
+    """{feedURL: folder name} for feeds inside a folder."""
+    opml = os.path.join(ROOT, account, "Subscriptions.opml")
+    found = {}
+    if os.path.exists(opml):
+        for folder in ET.parse(opml).getroot().find("body"):
+            for node in folder.iter("outline"):
+                if node is not folder and node.get("xmlUrl"):
+                    found[node.get("xmlUrl")] = folder.get("title") or folder.get("text")
+    return found
+
+
+SUBSCRIBE = """
+on run argv
+    set feedURL to item 1 of argv
+    tell application id "app.dorara.PRSS"
+        if (count of argv) > 1 then
+            set folderName to item 2 of argv
+            if not (exists folder folderName of account 1) then make new folder at account 1 with properties {name:folderName}
+            set newFeed to make new feed at folder folderName of account 1 with data feedURL
+        else
+            set newFeed to make new feed at account 1 with data feedURL
+        end if
+        if newFeed is missing value then return ""
+        return (name of newFeed) & "  <" & (url of newFeed) & ">"
+    end tell
+end run
+"""
+
+
+def subscribe(url, folder):
+    args = ["osascript", "-e", SUBSCRIBE, url] + ([folder] if folder else [])
+    done = subprocess.run(args, capture_output=True, text=True, timeout=120)
+    if done.returncode != 0:
+        sys.exit(f"PRSS refused: {done.stderr.strip()}")
+    if not done.stdout.strip():
+        sys.exit(f"no feed found at {url}")
+    print("subscribed: " + done.stdout.strip() + (f"  in {folder}" if folder else ""))
 
 class Text(HTMLParser):
     BLOCK = {"p", "div", "br", "li", "h1", "h2", "h3", "h4", "h5", "h6", "blockquote", "tr", "pre", "figure"}
@@ -131,18 +172,26 @@ def main():
     s.add_argument("query")
     s.add_argument("--limit", type=int, default=20)
     s.add_argument("--json", action="store_true")
+    sb = sub.add_parser("subscribe")
+    sb.add_argument("url")
+    sb.add_argument("--folder")
     opt = ap.parse_args()
+
+    if opt.cmd == "subscribe":
+        subscribe(opt.url, opt.folder)
+        return
 
     base = f"SELECT {COLUMNS} FROM articles a LEFT JOIN statuses s ON s.articleID = a.articleID"
 
     if opt.cmd == "feeds":
         found = False
         for account, conn, feeds in accounts():
+            where = folders(account)
             counts = dict(conn.execute("SELECT a.feedID, count(*) FROM articles a JOIN statuses s ON s.articleID = a.articleID "
                                        "WHERE s.read = 0 GROUP BY a.feedID").fetchall())
             for url, name in sorted(feeds.items(), key=lambda x: x[1].lower()):
                 found = True
-                print(f"{counts.get(url, 0):5} unread  {name}  <{url}>  ({account})")
+                print(f"{counts.get(url, 0):5} unread  {name}  <{url}>  ({account}{' / ' + where[url] if url in where else ''})")
         if not found:
             print("(no subscriptions)")
         return

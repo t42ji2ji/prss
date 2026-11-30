@@ -134,7 +134,9 @@ import Articles
 				NotificationCenter.default.post(name: .UserDidAddFeed, object: self, userInfo: [UserInfoKey.feed: feed])
 				let scriptableFeed = self.scriptableFeed(feed, account: account, folder: folder)
 				command.resumeExecution(withResult: scriptableFeed.objectSpecifier)
-			case .failure:
+			case .failure(let error):
+				command.scriptErrorNumber = errAEEventFailed
+				command.scriptErrorString = error.localizedDescription
 				command.resumeExecution(withResult: nil)
 			}
 
