@@ -1,0 +1,24 @@
+#!/usr/bin/env python3
+"""local-feeds: serves feeds made on this Mac (e.g. `nnw kit-archive`) to PRSS, which only subscribes over HTTP.
+
+launchd (~/Library/LaunchAgents/app.dorara.prss-localfeeds.plist) listens on 127.0.0.1:47391 and starts this once per
+request, inetd-style, with the connection on stdin/stdout; nothing runs between requests.
+Files live in ~/Library/Application Support/NetNewsWire/LocalFeeds; http://127.0.0.1:47391/NAME.xml serves NAME.xml.
+"""
+import os, sys
+
+ROOT = os.path.expanduser("~/Library/Application Support/NetNewsWire/LocalFeeds")
+
+request = sys.stdin.buffer.readline().decode("latin-1").split()
+while sys.stdin.buffer.readline() not in (b"\r\n", b"\n", b""):
+    pass
+name = os.path.basename(request[1].split("?")[0]) if len(request) > 1 else ""
+path = os.path.join(ROOT, name)
+if name.endswith(".xml") and os.path.isfile(path):
+    body = open(path, "rb").read()
+    head = f"HTTP/1.0 200 OK\r\nContent-Type: application/atom+xml; charset=utf-8\r\nContent-Length: {len(body)}\r\n\r\n"
+else:
+    body = b"not found\n"
+    head = f"HTTP/1.0 404 Not Found\r\nContent-Type: text/plain\r\nContent-Length: {len(body)}\r\n\r\n"
+sys.stdout.buffer.write(head.encode() + (body if request and request[0] != "HEAD" else b""))
+sys.stdout.buffer.flush()

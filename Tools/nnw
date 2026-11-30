@@ -6,14 +6,17 @@
   nnw read ARTICLE_ID [--max N]     one article's full text
   nnw search QUERY [--limit N]      full-text search over titles and bodies
   nnw subscribe URL [--folder NAME] subscribe to a feed or a site's feed (PRSS finds it from the page)
+  nnw kit-archive URL [--folder NAME]
+                                    a Kit newsletter's past posts (from its public /posts page) as a feed of its own
   nnw newsletter TITLE [--folder NAME]
                                     for an email-only newsletter: make a Kill the Newsletter inbox, subscribe
                                     PRSS to its feed, and print the address to sign up with
 
-Only articles from feeds still in the subscription list are shown. Only `subscribe` and `newsletter` change anything:
+Only articles from feeds still in the subscription list are shown. Only `subscribe`, `kit-archive` and `newsletter` change anything:
 it asks the running PRSS app to add the feed, so the app stays the only writer.
 """
-import argparse, json, os, re, sqlite3, subprocess, sys, tempfile, time, urllib.parse
+import argparse, html, json, os, re, sqlite3, subprocess, sys, tempfile, time, urllib.parse, urllib.request
+from concurrent.futures import ThreadPoolExecutor
 import xml.etree.ElementTree as ET
 from html.parser import HTMLParser
 
@@ -83,6 +86,71 @@ def subscribe(url, folder):
 
 # Kill the Newsletter's form only works from a browser, so it is filled in by the headless browser of bg-drive.
 SHOT = os.path.expanduser("~/me/bg-drive/web/shot.mjs")
+
+
+# Feeds made here are served to PRSS by Tools/local-feeds (launchd, 127.0.0.1:47391).
+LOCAL_FEEDS = os.path.expanduser("~/Library/Application Support/NetNewsWire/LocalFeeds")
+LOCAL_FEEDS_URL = "http://127.0.0.1:47391/"
+MORE = """(async () => {
+    for (let i = 0; i < 100; i++) {
+        const more = [...document.querySelectorAll('button, a')].find(e => /load more|more posts|show more/i.test(e.innerText));
+        if (!more) break;
+        more.click();
+        await new Promise(r => setTimeout(r, 1500));
+    }
+    return [...new Set([...document.querySelectorAll('a[href*="/posts/"]')].map(a => a.href))].join(' ');
+})()"""
+
+
+def fetch(url):
+    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+    return urllib.request.urlopen(req, timeout=30).read().decode("utf-8", "replace")
+
+
+def kit_post(url):
+    page = fetch(url)
+    post = re.search(r'"post":\{"id":\d+,"title":"((?:[^"\\]|\\.)*)".*?"publishedAt":"([^"]+)"', page)
+    start = re.search(r'<div class="content font-body[^"]*"[^>]*>', page)
+    if not post or not start:
+        return None
+    depth, end = 1, start.end()
+    for tag in re.finditer(r"<(/?)div\b[^>]*>", page[start.end():]):
+        depth += -1 if tag.group(1) else 1
+        if depth == 0:
+            end = start.end() + tag.start()
+            break
+    return {"url": url, "title": json.loads(f'"{post.group(1)}"'), "date": post.group(2), "html": page[start.end():end]}
+
+
+def kit_archive(url, folder):
+    site = urllib.parse.urlsplit(url if "://" in url else "https://" + url)
+    base = f"https://{site.netloc}"
+    with tempfile.TemporaryDirectory() as tmp:
+        done = subprocess.run(["node", SHOT, base + "/posts", "--eval", MORE, "--out", os.path.join(tmp, "shot.png")],
+                              capture_output=True, text=True, timeout=600)
+    try:
+        links = json.loads(done.stdout)["evals"][0].split()
+    except (ValueError, KeyError, IndexError):
+        sys.exit("couldn't read the posts page: " + (done.stdout + done.stderr)[-300:])
+    links = [u for u in links if re.fullmatch(re.escape(base) + r"/posts/[\w-]+", u)]
+    with ThreadPoolExecutor(8) as pool:
+        posts = [p for p in pool.map(kit_post, links) if p]
+    if not posts:
+        sys.exit(f"no posts found at {base}/posts")
+    name = re.search(r'<meta property="og:site_name" content="([^"]+)"', fetch(base)) or re.search(r"<title>([^<]+)</title>", fetch(base))
+    title = html.unescape(name.group(1)).strip() if name else site.netloc
+    entries = "".join(
+        f"<entry><id>{html.escape(p['url'])}</id><title>{html.escape(p['title'])}</title>"
+        f"<link href=\"{html.escape(p['url'])}\"/><published>{p['date']}</published><updated>{p['date']}</updated>"
+        f"<content type=\"html\">{html.escape(p['html'])}</content></entry>" for p in posts)
+    feed = (f'<?xml version="1.0" encoding="utf-8"?><feed xmlns="http://www.w3.org/2005/Atom"><id>{base}/posts</id>'
+            f"<title>{html.escape(title)}（過往）</title><link href=\"{base}\"/><updated>{max(p['date'] for p in posts)}</updated>{entries}</feed>")
+    os.makedirs(LOCAL_FEEDS, exist_ok=True)
+    file = site.netloc.replace(".", "-") + "-archive.xml"
+    with open(os.path.join(LOCAL_FEEDS, file), "w") as f:
+        f.write(feed)
+    print(f"{len(posts)} posts")
+    subscribe(LOCAL_FEEDS_URL + file, folder)
 
 
 def newsletter(title, folder):
@@ -196,6 +264,9 @@ def main():
     sb = sub.add_parser("subscribe")
     sb.add_argument("url")
     sb.add_argument("--folder")
+    ka = sub.add_parser("kit-archive")
+    ka.add_argument("url")
+    ka.add_argument("--folder")
     nl = sub.add_parser("newsletter")
     nl.add_argument("title")
     nl.add_argument("--folder")
@@ -203,6 +274,9 @@ def main():
 
     if opt.cmd == "subscribe":
         subscribe(opt.url, opt.folder)
+        return
+    if opt.cmd == "kit-archive":
+        kit_archive(opt.url, opt.folder)
         return
     if opt.cmd == "newsletter":
         newsletter(opt.title, opt.folder)
