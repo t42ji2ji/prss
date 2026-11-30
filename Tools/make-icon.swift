@@ -1,10 +1,13 @@
 import AppKit
 // NetNewsWire（自編版）圖示：從報紙版面長出來——灰底、白卡、紅橘粉漸層線（今日重點的頂線）、主圖大卡＋側欄小卡。
-//   a  縮小的頭版（定案，2026-11-20）：紅色星期＋墨色日期、漸層線、左邊主圖卡（白色標題條）、右邊兩張小卡
+//   a  縮小的頭版（2026-11-20 用到 11-30）：紅色星期＋墨色日期、漸層線、左邊主圖卡（白色標題條）、右邊兩張小卡
 //   b  漸層滿版底，正中一張白色頭版卡
 //   c  白底，一張大主圖卡（漸層圖面＋白標題條），上方漸層線
+//   d  簡約：白底，一條粗漸層線（今日重點的頂線）＋一條墨色標題（定案，2026-11-30，她嫌 a 不夠簡約）
+//   e  簡約：白底，紅色小字條（星期）＋墨色粗體 P，下面漸層線
+//   f  簡約：漸層滿版底，三條白線（一頁報紙的標題與內文）
 // 用法：swift tools/make-icon.swift <a|b|c> <root>   → 寫入 Mac/Resources/Assets.xcassets/AppIcon.appiconset
-//       swift tools/make-icon.swift preview <out.png>  → 三款並排
+//       swift tools/make-icon.swift preview <out.png> [款式…]  → 並排（預設 a b c）
 // macOS 圖示格線：1024 畫布、824 主體、圓角 185
 func rgb(_ r: CGFloat, _ g: CGFloat, _ b: CGFloat) -> CGColor { CGColor(red: r, green: g, blue: b, alpha: 1) }
 let red = rgb(0.89, 0.31, 0.23)          // Paper.red
@@ -45,7 +48,7 @@ func draw(_ v: String, _ s: CGFloat) -> NSImage {
         }
         ctx.saveGState()
         ctx.setShadow(offset: CGSize(width: 0, height: 10 * s / 1024), blur: 24 * s / 1024, color: NSColor.black.withAlphaComponent(0.28).cgColor)
-        ctx.addPath(shape); ctx.setFillColor(v == "c" ? white : canvas); ctx.fillPath()
+        ctx.addPath(shape); ctx.setFillColor(["c", "d", "e"].contains(v) ? white : canvas); ctx.fillPath()
         ctx.restoreGState()
         ctx.addPath(shape); ctx.clip()
         switch v {
@@ -75,6 +78,23 @@ func draw(_ v: String, _ s: CGFloat) -> NSImage {
             bar(280, 316, 200, 48, ink)
             picture(CGRect(x: 280, y: 400, width: 464, height: 250), 30)
             bar(280, 680, 330, 28, ink); bar(280, 726, 220, 24, faint)
+        case "d":
+            let line = CGRect(x: 220, y: 380, width: 584, height: 96)
+            ctx.saveGState(); ctx.addPath(CGPath(roundedRect: line, cornerWidth: 48, cornerHeight: 48, transform: nil)); ctx.clip()
+            gradient(line, [red, orange, pink]); ctx.restoreGState()
+            bar(220, 548, 400, 96, ink)
+        case "e":
+            bar(300, 232, 150, 40, red)
+            let p = NSAttributedString(string: "P", attributes: [.font: NSFont.systemFont(ofSize: 560, weight: .black), .foregroundColor: NSColor(cgColor: ink)!])
+            p.draw(at: NSPoint(x: 284, y: 214))
+            let line = CGRect(x: 300, y: 790, width: 424, height: 44)
+            ctx.saveGState(); ctx.addPath(CGPath(roundedRect: line, cornerWidth: 22, cornerHeight: 22, transform: nil)); ctx.clip()
+            gradient(line, [red, orange, pink]); ctx.restoreGState()
+        case "f":
+            gradient(body, [orange, red, pink], vertical: true)
+            bar(236, 330, 552, 104, white)
+            bar(236, 502, 552, 48, white.copy(alpha: 0.8)!)
+            bar(236, 610, 380, 48, white.copy(alpha: 0.8)!)
         default:
             bar(176, 196, 672, 18, pink); gradient(CGRect(x: 176, y: 196, width: 672, height: 18), [red, orange, pink])
             let hero = CGRect(x: 176, y: 264, width: 672, height: 564)
@@ -99,7 +119,7 @@ if args[1] == "preview" {
     // 三款各畫 512 和 64（看小尺寸），並排
     let sheet = NSImage(size: NSSize(width: 1760, height: 640), flipped: true) { _ in
         NSColor(white: 0.85, alpha: 1).setFill(); NSRect(x: 0, y: 0, width: 1760, height: 640).fill()
-        for (i, v) in ["a", "b", "c"].enumerated() {
+        for (i, v) in (args.count > 3 ? Array(args[3...]) : ["a", "b", "c"]).enumerated() {
             draw(v, 512).draw(in: NSRect(x: 40 + i * 580, y: 20, width: 512, height: 512))
             draw(v, 64).draw(in: NSRect(x: 40 + i * 580, y: 550, width: 64, height: 64))
             draw(v, 32).draw(in: NSRect(x: 120 + i * 580, y: 566, width: 32, height: 32))
