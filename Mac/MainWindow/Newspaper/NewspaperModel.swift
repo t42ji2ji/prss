@@ -29,7 +29,11 @@ extension Notification.Name {
 
 	static let articlesPerBlock = 6
 
-	private(set) var articles: [Article] = []   // newest first
+	private(set) var articles: [Article] = []   // newest first; only the chosen day's when one is chosen
+	@ObservationIgnored private var allArticles: [Article] = []
+	// One day's paper, picked in the row of the past week's days; nil is the latest stories, newest first.
+	private(set) var day: Date?
+	private(set) var dayCounts: [Date: Int] = [:]   // stories per day (start of day), for the row of days
 	private(set) var visibleBlocks = 4
 	private(set) var imageVersion = 0   // bumped when a thumbnail arrives, so cards redraw
 	private(set) var iconVersion = 0   // bumped when a feed icon arrives, so the source list redraws
@@ -59,7 +63,7 @@ extension Notification.Name {
 		let text: String
 		let updated: Date
 	}
-	private(set) var digest: Digest?
+	private(set) var digests: [Digest] = []   // newest first
 	private(set) var digestRunning = false
 	private(set) var digestError: String?
 
@@ -178,6 +182,7 @@ extension Notification.Name {
 	}
 
 	func focus(_ feed: Feed?) {
+		day = nil
 		focusedFeed = feed
 		showingStarred = false
 		focusedFolder = nil
@@ -196,7 +201,7 @@ extension Notification.Name {
 	// Back to the front page of every ticked source, from a source's own page or an open story.
 	func showFrontPage() {
 		closeArticle?()
-		if focusedFeed != nil || showingStarred || focusedFolder != nil {
+		if focusedFeed != nil || showingStarred || focusedFolder != nil || day != nil {
 			focus(nil)
 		}
 	}
@@ -258,7 +263,38 @@ extension Notification.Name {
 	// MARK: - Articles
 
 	func setArticles(_ new: [Article]) {
-		articles = new.sorted { $0.logicalDatePublished > $1.logicalDatePublished }
+		allArticles = new.sorted { $0.logicalDatePublished > $1.logicalDatePublished }
+		var counts: [Date: Int] = [:]
+		for article in allArticles {
+			counts[Calendar.current.startOfDay(for: article.logicalDatePublished), default: 0] += 1
+		}
+		dayCounts = counts
+		filterByDay()
+	}
+
+	// Today and the six days before it, oldest first.
+	var week: [Date] {
+		let today = Calendar.current.startOfDay(for: .now)
+		return (0..<7).reversed().compactMap { Calendar.current.date(byAdding: .day, value: -$0, to: today) }
+	}
+
+	func show(day: Date?) {
+		closeArticle?()
+		self.day = day
+		visibleBlocks = 4
+		filterByDay()
+	}
+
+	var isShowingToday: Bool {
+		day.map { Calendar.current.isDateInToday($0) } ?? true
+	}
+
+	private func filterByDay() {
+		if let day {
+			articles = allArticles.filter { Calendar.current.isDate($0.logicalDatePublished, inSameDayAs: day) }
+		} else {
+			articles = allArticles
+		}
 		findPageImages()
 	}
 
@@ -420,7 +456,7 @@ extension Notification.Name {
 		let folder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
 			.appendingPathComponent("NetNewsWire/Assistant", isDirectory: true)
 		let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
-		let newest = files.compactMap { url -> Digest? in
+		let found = files.compactMap { url -> Digest? in
 			guard let id = UUID(uuidString: url.deletingPathExtension().lastPathComponent),
 				  let data = try? Data(contentsOf: url),
 				  let saved = try? JSONDecoder().decode(SavedConversation.self, from: data),
@@ -429,10 +465,18 @@ extension Notification.Name {
 				return nil
 			}
 			return Digest(id: id, text: text, updated: saved.updated)
-		}.max { $0.updated < $1.updated }
-		if newest?.id != digest?.id {
-			digest = newest
+		}.sorted { $0.updated > $1.updated }
+		if found.map(\.id) != digests.map(\.id) {
+			digests = found
 		}
+	}
+
+	// The brief of the day showing: the newest one, or the one written on the chosen earlier day.
+	var digest: Digest? {
+		guard let day, !Calendar.current.isDateInToday(day) else {
+			return digests.first
+		}
+		return digests.first { Calendar.current.isDate($0.updated, inSameDayAs: day) }
 	}
 
 	var digestIsToday: Bool {
@@ -444,7 +488,7 @@ extension Notification.Name {
 		guard !digestRunning else {
 			return
 		}
-		let script = NSHomeDirectory() + "/me/NetNewsWire/Tools/daily-digest"
+		let script = NSHomeDirectory() + "/me/prss/Tools/daily-digest"
 		guard FileManager.default.isExecutableFile(atPath: script) else {
 			digestError = NSLocalizedString("找不到整理程式（Tools/daily-digest）。", comment: "Newspaper")
 			return
@@ -487,7 +531,7 @@ extension Notification.Name {
 	// A link in the brief that points at a story in the paper opens it here.
 	func article(for url: URL) -> Article? {
 		let target = url.absoluteString.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
-		return articles.first { article in
+		return allArticles.first { article in
 			[article.preferredLink, article.link, article.externalLink].compactMap { $0 }.contains {
 				$0.trimmingCharacters(in: CharacterSet(charactersIn: "/")) == target
 			}

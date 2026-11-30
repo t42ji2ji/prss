@@ -37,8 +37,9 @@ struct NewspaperView: View {
 					} else if model.showingStarred {
 						StarredHeader(model: model)
 					} else {
+						WeekRow(model: model)
 						Masthead(model: model)
-						if model.focusedFolder == nil {
+						if model.focusedFolder == nil, model.isShowingToday || model.digest != nil {
 							TodayBrief(model: model, width: min(geometry.size.width - 64, Paper.maxWidth))
 						}
 					}
@@ -75,7 +76,8 @@ private struct Masthead: View {
 	var body: some View {
 		HStack(alignment: .lastTextBaseline) {
 			VStack(alignment: .leading, spacing: 2) {
-				Text(Date.now.formatted(Date.FormatStyle(locale: Locale(identifier: "zh_TW")).weekday(.wide)))
+				let date = model.day ?? Date.now
+				Text(date.formatted(Date.FormatStyle(locale: Locale(identifier: "zh_TW")).weekday(.wide)))
 					.font(.system(size: 13, weight: .semibold))
 					.foregroundStyle(Paper.red)
 				// A folder's front page carries the folder's name instead of the date.
@@ -83,7 +85,7 @@ private struct Masthead: View {
 					Text(folder.nameForDisplay)
 						.font(Paper.headline(34))
 				} else {
-					Text(Date.now, format: .dateTime.month(.defaultDigits).day().locale(Locale(identifier: "zh-Hant-TW")))
+					Text(date, format: .dateTime.month(.defaultDigits).day().locale(Locale(identifier: "zh-Hant-TW")))
 						.font(Paper.headline(34))
 				}
 			}
@@ -93,6 +95,59 @@ private struct Masthead: View {
 				.font(Paper.meta)
 				.foregroundStyle(.secondary)
 		}
+	}
+}
+
+// The past week, one button per day: a day's own paper, like picking up that morning's edition. 最新 is the usual
+// front page, every story newest first.
+private struct WeekRow: View {
+	let model: NewspaperModel
+
+	var body: some View {
+		HStack(spacing: 8) {
+			DayButton(top: "最新", bottom: "全部", count: nil, selected: model.day == nil, enabled: true) { model.show(day: nil) }
+				.accessibilityIdentifier("day-latest")
+			ForEach(model.week, id: \.self) { day in
+				let count = model.dayCounts[day] ?? 0
+				let today = Calendar.current.isDateInToday(day)
+				DayButton(top: today ? "今天" : day.formatted(Date.FormatStyle(locale: Locale(identifier: "zh_TW")).weekday(.abbreviated)),
+						  bottom: day.formatted(.dateTime.month(.defaultDigits).day()),
+						  count: count, selected: model.day == day, enabled: count > 0) {
+					model.show(day: model.day == day ? nil : day)
+				}
+				.accessibilityIdentifier("day-\(day.formatted(.iso8601.year().month().day()))")
+			}
+		}
+	}
+}
+
+private struct DayButton: View {
+	let top: String
+	let bottom: String
+	let count: Int?
+	let selected: Bool
+	let enabled: Bool
+	let action: () -> Void
+	@State private var hovering = false
+
+	var body: some View {
+		Button(action: action) {
+			VStack(spacing: 2) {
+				Text(top).font(.system(size: 12, weight: .semibold))
+				Text(bottom).font(.system(size: 17, weight: .bold)).monospacedDigit()
+				Text(count.map { "\($0) 篇" } ?? " ").font(.system(size: 10)).opacity(0.7)
+			}
+			.foregroundStyle(selected ? Color.white : Color.primary)
+			.frame(maxWidth: .infinity)
+			.padding(.vertical, 8)
+			.background(selected ? Paper.red : Paper.card.opacity(hovering ? 1 : 0.7), in: RoundedRectangle(cornerRadius: 12))
+			.contentShape(RoundedRectangle(cornerRadius: 12))
+		}
+		.buttonStyle(.plain)
+		.disabled(!enabled)
+		.opacity(enabled ? 1 : 0.35)
+		.onHover { hovering = $0 }
+		.pointerStyle(.link)
 	}
 }
 
@@ -153,14 +208,16 @@ private struct TodayBrief: View {
 		let side = VStack(alignment: .leading, spacing: 10) {
 			HStack(spacing: 6) {
 				Image(systemName: "sparkles").foregroundStyle(Paper.red)
-				Text("今日重點").font(Paper.headline(22))
+				Text(model.isShowingToday ? "今日重點" : "當日重點").font(Paper.headline(22))
 			}
 			if let digest = model.digest {
 				Text(digest.updated, format: .dateTime.month().day().hour().minute())
 					.font(Paper.meta)
 					.foregroundStyle(.secondary)
 			}
-			if model.digestRunning {
+			if !model.isShowingToday {
+				EmptyView()
+			} else if model.digestRunning {
 				HStack(spacing: 6) {
 					ThinkingDots(size: 4)
 					Text("整理中…").font(.system(size: 12))

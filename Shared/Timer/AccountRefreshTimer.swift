@@ -20,13 +20,15 @@ import ActivityLog
 	private let launchTime = Date()
 	private var suspendedFireDate: Date?
 
+	// Also refreshes when the last timed refresh is older than the interval, in case the timer was lost:
+	// PRSS once went eight days without refreshing.
 	func fireOldTimer() {
-		if let timer = internalTimer {
-			if timer.fireDate < Date() {
-				if AppDefaults.refreshInterval != .manually {
-					timedRefresh(nil)
-				}
-			}
+		guard AppDefaults.refreshInterval != .manually else {
+			return
+		}
+		let due = (lastTimedRefresh ?? launchTime).addingTimeInterval(AppDefaults.refreshInterval.inSeconds())
+		if internalTimer.map({ $0.fireDate < Date() }) ?? false || due < Date() {
+			timedRefresh(nil)
 		}
 	}
 

@@ -262,10 +262,7 @@ let appName = "NetNewsWire"
 		UNUserNotificationCenter.current().delegate = self
 		UserNotificationManager.shared.start()
 
-		#if DEBUG
-		refreshTimer!.update()
-		ArticleStatusSyncTimer.shared.update()
-		#else
+		// PRSS is a Debug build used every day, so it refreshes on launch like a release build.
 		if AppDefaults.suppressSyncOnLaunch {
 			refreshTimer!.update()
 			ArticleStatusSyncTimer.shared.update()
@@ -275,7 +272,6 @@ let appName = "NetNewsWire"
 				ArticleStatusSyncTimer.shared.timedRefresh(nil)
 			}
 		}
-		#endif
 
 		if !AppDefaults.showDebugMenu {
 			debugMenuItem.menu?.removeItem(debugMenuItem)
