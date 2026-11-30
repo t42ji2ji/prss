@@ -6,11 +6,14 @@
   nnw read ARTICLE_ID [--max N]     one article's full text
   nnw search QUERY [--limit N]      full-text search over titles and bodies
   nnw subscribe URL [--folder NAME] subscribe to a feed or a site's feed (PRSS finds it from the page)
+  nnw newsletter TITLE [--folder NAME]
+                                    for an email-only newsletter: make a Kill the Newsletter inbox, subscribe
+                                    PRSS to its feed, and print the address to sign up with
 
-Only articles from feeds still in the subscription list are shown. Only `subscribe` changes anything:
+Only articles from feeds still in the subscription list are shown. Only `subscribe` and `newsletter` change anything:
 it asks the running PRSS app to add the feed, so the app stays the only writer.
 """
-import argparse, json, os, re, sqlite3, subprocess, sys, time, urllib.parse
+import argparse, json, os, re, sqlite3, subprocess, sys, tempfile, time, urllib.parse
 import xml.etree.ElementTree as ET
 from html.parser import HTMLParser
 
@@ -53,9 +56,9 @@ def folders(account):
 SUBSCRIBE = """
 on run argv
     set feedURL to item 1 of argv
+    set folderName to item 2 of argv
     tell application id "app.dorara.PRSS"
-        if (count of argv) > 1 then
-            set folderName to item 2 of argv
+        if folderName is not "" then
             if not (exists folder folderName of account 1) then make new folder at account 1 with properties {name:folderName}
             set newFeed to make new feed at folder folderName of account 1 with data feedURL
         else
@@ -69,13 +72,31 @@ end run
 
 
 def subscribe(url, folder):
-    args = ["osascript", "-e", SUBSCRIBE, url] + ([folder] if folder else [])
+    args = ["osascript", "-e", SUBSCRIBE, url, folder or ""]
     done = subprocess.run(args, capture_output=True, text=True, timeout=120)
     if done.returncode != 0:
         sys.exit(f"PRSS refused: {done.stderr.strip()}")
     if not done.stdout.strip():
         sys.exit(f"no feed found at {url}")
     print("subscribed: " + done.stdout.strip() + (f"  in {folder}" if folder else ""))
+
+
+# Kill the Newsletter's form only works from a browser, so it is filled in by the headless browser of bg-drive.
+SHOT = os.path.expanduser("~/me/bg-drive/web/shot.mjs")
+
+
+def newsletter(title, folder):
+    with tempfile.TemporaryDirectory() as tmp:
+        done = subprocess.run(["node", SHOT, "https://kill-the-newsletter.com/", "--type", "input[name=title]", title,
+                               "--click", "button", "--eval", "new Promise(r => setTimeout(() => r(location.href), 5000))",
+                               "--out", os.path.join(tmp, "shot.png")], capture_output=True, text=True, timeout=120)
+    m = re.search(r"kill-the-newsletter\.com/feeds/([a-z0-9]+)", done.stdout)
+    if not m:
+        sys.exit("Kill the Newsletter didn't make an inbox: " + (done.stdout + done.stderr)[-300:])
+    inbox = m.group(1)
+    subscribe(f"https://kill-the-newsletter.com/feeds/{inbox}.xml", folder)
+    print(f"sign up with: {inbox}@kill-the-newsletter.com\n"
+          "Emails to it, the confirmation email first, arrive as articles of this feed.")
 
 class Text(HTMLParser):
     BLOCK = {"p", "div", "br", "li", "h1", "h2", "h3", "h4", "h5", "h6", "blockquote", "tr", "pre", "figure"}
@@ -175,10 +196,16 @@ def main():
     sb = sub.add_parser("subscribe")
     sb.add_argument("url")
     sb.add_argument("--folder")
+    nl = sub.add_parser("newsletter")
+    nl.add_argument("title")
+    nl.add_argument("--folder")
     opt = ap.parse_args()
 
     if opt.cmd == "subscribe":
         subscribe(opt.url, opt.folder)
+        return
+    if opt.cmd == "newsletter":
+        newsletter(opt.title, opt.folder)
         return
 
     base = f"SELECT {COLUMNS} FROM articles a LEFT JOIN statuses s ON s.articleID = a.articleID"

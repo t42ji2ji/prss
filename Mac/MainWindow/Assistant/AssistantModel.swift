@@ -283,8 +283,11 @@ enum AssistantAttachment: Codable, Hashable, Sendable {
 		`nnw read ARTICLE_ID`, `nnw search QUERY`, `nnw feeds` (shows each feed's folder). Use it when the user asks \
 		about other articles, what's new, or what they read before. When the user asks to subscribe to a feed, blog \
 		or newsletter, run `nnw subscribe URL [--folder NAME]`: a site's homepage is enough, the app finds its feed; \
-		pick the folder from `nnw feeds` that fits, or the one the user names. Email-only newsletters have no feed; \
-		say so. Don't run any other command. Many feeds carry only a summary: when \
+		pick the folder from `nnw feeds` that fits, or the one the user names. When a newsletter is email-only and \
+		has no feed (Kit / ConvertKit pages, for one), run `nnw newsletter "NEWSLETTER NAME" [--folder NAME]`: it makes an \
+		email-to-RSS inbox and subscribes the app to it. Then give the user the printed address and the newsletter's \
+		signup page: signing up needs a human check only the user can pass, so don't try. The confirmation email then \
+		arrives as an article of that feed, where the user clicks its link. Don't run any other command. Many feeds carry only a summary: when \
 		`nnw read` gives just a few paragraphs and the article has a link, fetch the link for the full text.
 		"""
 
