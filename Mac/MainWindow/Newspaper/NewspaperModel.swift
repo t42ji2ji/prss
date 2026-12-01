@@ -483,12 +483,19 @@ extension Notification.Name {
 		digest.map { Calendar.current.isDateInToday($0.updated) } ?? false
 	}
 
+	private static let digestScript = NSHomeDirectory() + "/me/prss/Tools/daily-digest"
+
+	// The morning job is a script in the source checkout, so only a Mac with it set up can write a brief.
+	var canRunDigest: Bool {
+		FileManager.default.isExecutableFile(atPath: Self.digestScript)
+	}
+
 	// Runs the morning job now (the same script the LaunchAgent runs at 07:30).
 	func runDigest() {
 		guard !digestRunning else {
 			return
 		}
-		let script = NSHomeDirectory() + "/me/prss/Tools/daily-digest"
+		let script = Self.digestScript
 		guard FileManager.default.isExecutableFile(atPath: script) else {
 			digestError = NSLocalizedString("找不到整理程式（Tools/daily-digest）。", comment: "Newspaper")
 			return

@@ -39,7 +39,7 @@ struct NewspaperView: View {
 					} else {
 						WeekRow(model: model)
 						Masthead(model: model)
-						if model.focusedFolder == nil, model.isShowingToday || model.digest != nil {
+						if model.focusedFolder == nil, (model.isShowingToday && model.canRunDigest) || model.digest != nil {
 							TodayBrief(model: model, width: min(geometry.size.width - 64, Paper.maxWidth))
 						}
 					}

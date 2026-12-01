@@ -20,7 +20,7 @@ import RSWeb
 import Images
 import HTMLMetadata
 
-let appName = "NetNewsWire"
+let appName = "PRSS"
 
 @MainActor var appDelegate: AppDelegate!
 
@@ -399,10 +399,6 @@ let appName = "NetNewsWire"
 			return AccountManager.shared.activeAccounts.contains(where: { !$0.behaviors.contains(where: { $0 == .disallowOPMLImports }) })
 		}
 
-		if item.action == #selector(addAppNews(_:)) {
-			return !isDisplayingSheet && !AccountManager.shared.anyAccountHasNetNewsWireNewsSubscription() && !AccountManager.shared.activeAccounts.isEmpty
-		}
-
 		if item.action == #selector(showAddFeedWindow(_:)) || item.action == #selector(showAddFolderWindow(_:)) {
 			return !isDisplayingSheet && !AccountManager.shared.activeAccounts.isEmpty
 		}
@@ -604,27 +600,12 @@ let appName = "NetNewsWire"
 		exportOPMLController?.runSheetOnWindow(windowController.window!)
 	}
 
-	@IBAction func addAppNews(_ sender: Any?) {
-		if AccountManager.shared.anyAccountHasNetNewsWireNewsSubscription() {
-			return
-		}
-		addFeed(AccountManager.netNewsWireNewsURL, name: "NetNewsWire News")
-	}
-
 	@IBAction func openWebsite(_ sender: Any?) {
 		HelpURL.website.open()
 	}
 
 	@IBAction func openReleaseNotes(_ sender: Any?) {
 		HelpURL.releaseNotes.open()
-	}
-
-	@IBAction func openHowToSupport(_ sender: Any?) {
-		HelpURL.howToSupportNetNewsWire.open()
-	}
-
-	@IBAction func openTechnotes(_ sender: Any?) {
-		HelpURL.technotes.open()
 	}
 
 	@IBAction func openRepository(_ sender: Any?) {
@@ -635,20 +616,8 @@ let appName = "NetNewsWire"
 		HelpURL.bugTracker.open()
 	}
 
-	@IBAction func openDiscourse(_ sender: Any?) {
-		HelpURL.discourse.open()
-	}
-
 	@IBAction func openThemesGallery(_ sender: Any?) {
 		HelpURL.themesGallery.open()
-	}
-
-	@IBAction func showHelp(_ sender: Any?) {
-		HelpURL.helpHome.open()
-	}
-
-	@IBAction func showPrivacyPolicy(_ sender: Any?) {
-		HelpURL.privacyPolicy.open()
 	}
 
 	@IBAction func gotoToday(_ sender: Any?) {

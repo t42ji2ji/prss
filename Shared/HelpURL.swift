@@ -10,16 +10,11 @@ import Foundation
 
 enum HelpURL: String {
 
-	case helpHome = "https://netnewswire.com/help/"
-	case website = "https://netnewswire.com/"
-	case releaseNotes = "https://github.com/Ranchero-Software/NetNewsWire/releases/"
-	case howToSupportNetNewsWire = "https://github.com/Ranchero-Software/NetNewsWire/blob/main/Technotes/HowToSupportNetNewsWire.markdown"
-	case githubRepo = "https://github.com/Ranchero-Software/NetNewsWire"
-	case bugTracker = "https://github.com/Ranchero-Software/NetNewsWire/issues"
-	case discourse = "https://discourse.netnewswire.com/"
+	case website = "https://prss.dorara.app/"
+	case releaseNotes = "https://github.com/t42ji2ji/prss/releases/"
+	case githubRepo = "https://github.com/t42ji2ji/prss"
+	case bugTracker = "https://github.com/t42ji2ji/prss/issues"
 	case themesGallery = "https://dave-atx.github.io/nnw-theme-marketplace/"
-	case technotes = "https://github.com/Ranchero-Software/NetNewsWire/tree/main/Technotes"
-	case privacyPolicy = "https://netnewswire.com/privacypolicy.html"
 
 #if os(macOS)
 	@MainActor func open() {
