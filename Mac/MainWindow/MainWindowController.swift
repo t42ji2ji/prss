@@ -71,18 +71,12 @@ final class MainWindowController: NSWindowController, NSUserInterfaceValidations
 		didSet {
 			timelineContainerViewController?.showTimeline(for: timelineSourceMode)
 			detailViewController?.showDetail(for: timelineSourceMode)
-			updateStatusBarLink()
 		}
 	}
 	private var searchSmartFeed: SmartFeed?
 	private var restoreArticleWindowScrollY: CGFloat?
-	// Holds the split view controller and the status bar.
+	// Holds the split view controller and the AI assistant.
 	private let mainWindowContentViewController = MainWindowContentViewController()
-	private var mouseoverLink: String? {
-		didSet {
-			updateStatusBarLink()
-		}
-	}
 
 	// MARK: - NSWindowController
 
@@ -115,8 +109,6 @@ final class MainWindowController: NSWindowController, NSUserInterfaceValidations
 		detailViewController.delegate = self
 		self.detailViewController = detailViewController
 
-		mainWindowContentViewController.statusBarView.delegate = self
-		updateStatusBarVisibility()
 		connectAssistant()
 
 		NotificationCenter.default.addObserver(self, selector: #selector(timelineArticlesDidChange(_:)), name: .timelineArticlesDidChange, object: nil)
@@ -208,7 +200,6 @@ final class MainWindowController: NSWindowController, NSUserInterfaceValidations
 		if layout != timelineLayout {
 			installSplitViewController(for: layout)
 		}
-		updateStatusBarVisibility()
 	}
 
 	@objc func refreshProgressDidChange(_ note: Notification) {
@@ -761,7 +752,6 @@ extension MainWindowController: TimelineContainerViewControllerDelegate {
 		}
 
 		detailViewController?.setState(detailState, mode: mode)
-		updateStatusBarLink()
 		newspaperViewController?.articleDidChange()
 		if let articles, articles.count == 1, let article = articles.first {
 			mainWindowContentViewController.assistant.currentArticle = AssistantArticle(article)
@@ -896,40 +886,6 @@ extension MainWindowController: ScriptingMainWindowController {
 extension MainWindowController: DetailViewControllerDelegate {
 
 	func detailViewController(_ detailViewController: DetailViewController, mouseoverLinkDidChange link: String?) {
-		mouseoverLink = link
-	}
-}
-
-// MARK: - MainWindowStatusBarViewDelegate
-
-extension MainWindowController: MainWindowStatusBarViewDelegate {
-
-	func statusBarViewGearMenu(_ statusBarView: MainWindowStatusBarView) -> NSMenu? {
-		guard let menu = sidebarViewController?.statusBarMenu() else {
-			return nil
-		}
-
-		var index = 0
-		if AccountManager.shared.canRefresh {
-			menu.insertItem(withTitle: NSLocalizedString("Refresh", comment: "Refresh"), action: #selector(AppDelegate.refreshAll(_:)), keyEquivalent: "", at: index)
-			index += 1
-		}
-
-		let isSidebarHidden = sidebarSplitViewItem?.isCollapsed ?? false
-		let sidebarTitle = isSidebarHidden ? NSLocalizedString("Show Sidebar", comment: "Command") : NSLocalizedString("Hide Sidebar", comment: "Command")
-		menu.insertItem(withTitle: sidebarTitle, action: #selector(NSSplitViewController.toggleSidebar(_:)), keyEquivalent: "", at: index)
-		menu.insertItem(NSMenuItem.separator(), at: index + 1)
-
-		return menu
-	}
-
-	func statusBarView(_ statusBarView: MainWindowStatusBarView, moveSidebarDividerTo position: CGFloat) {
-		guard let splitView = splitViewController?.splitView else {
-			return
-		}
-		let positionInWindow = statusBarView.convert(NSPoint(x: position, y: 0), to: nil)
-		let positionInSplitView = splitView.convert(positionInWindow, from: nil)
-		splitView.setPosition(positionInSplitView.x, ofDividerAt: 0)
 	}
 }
 
@@ -1185,7 +1141,6 @@ private extension MainWindowController {
 			currentTimelineViewController?.focus()
 		}
 		window.recalculateKeyViewLoop()
-		observeSplitViewForStatusBar()
 		invalidateRestorableState()
 
 		if layout == .newspaper {
@@ -1881,54 +1836,6 @@ private extension MainWindowController {
 		toolbarItem.menu = ArticleThemesManager.shared.makeArticleThemeMenu()
 	}
 
-	// MARK: - Status Bar
-
-	/// The status bar, when showing, takes the place of the detail view’s floating link overlay and the sidebar’s progress view.
-	func updateStatusBarVisibility() {
-		let showStatusBar = AppDefaults.showStatusBar
-		mainWindowContentViewController.isStatusBarHidden = !showStatusBar
-		detailViewController?.showsMouseoverLinkOverlay = !showStatusBar
-		sidebarViewController?.showsProgressView = !showStatusBar
-	}
-
-	func updateStatusBarLink() {
-		mainWindowContentViewController.statusBarView.link = mouseoverLink ?? currentLink
-	}
-
-	/// Tracks the sidebar divider in the status bar. Call after the split view controller is replaced.
-	func observeSplitViewForStatusBar() {
-		NotificationCenter.default.removeObserver(self, name: NSSplitView.didResizeSubviewsNotification, object: nil)
-		if let splitView = splitViewController?.splitView {
-			NotificationCenter.default.addObserver(self, selector: #selector(handleSplitViewDidResizeSubviews(_:)), name: NSSplitView.didResizeSubviewsNotification, object: splitView)
-		}
-		updateStatusBarSidebarDivider()
-	}
-
-	@objc func handleSplitViewDidResizeSubviews(_ notification: Notification) {
-		updateStatusBarSidebarDivider()
-	}
-
-	func updateStatusBarSidebarDivider() {
-		let statusBarView = mainWindowContentViewController.statusBarView
-		guard let sidebarSplitViewItem, !sidebarSplitViewItem.isCollapsed, let splitView = splitViewController?.splitView, let sidebarPane = splitView.arrangedSubviews.first else {
-			statusBarView.sidebarDividerPosition = nil
-			return
-		}
-		// Use the split view’s sidebar pane, not the sidebar view: while the sidebar slides in,
-		// the sidebar view’s position lags a step behind the pane and isn’t updated after the last resize.
-		let dividerPositionInStatusBar = statusBarView.convert(NSPoint(x: sidebarPane.frame.maxX, y: 0), from: splitView)
-
-		// Starting with macOS 26, the content beside the sidebar extends under it, and the divider is a hairline
-		// at the sidebar’s trailing edge. Before that, the divider follows the sidebar.
-		let arrangedSubviews = splitView.arrangedSubviews
-		if arrangedSubviews.count > 1 {
-			let contentExtendsUnderSidebar = arrangedSubviews[1].frame.minX < sidebarPane.frame.maxX
-			let hairline = 1 / (window?.backingScaleFactor ?? 1)
-			statusBarView.sidebarDividerLineOffset = contentExtendsUnderSidebar ? -hairline : 0
-			statusBarView.sidebarDividerLineWidth = contentExtendsUnderSidebar ? hairline : splitView.dividerThickness
-		}
-		statusBarView.sidebarDividerPosition = dividerPositionInStatusBar.x
-	}
 }
 
 // MARK: - AI Assistant

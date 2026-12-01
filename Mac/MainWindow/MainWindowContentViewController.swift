@@ -9,11 +9,9 @@
 import AppKit
 import SwiftUI
 
-/// The main window’s content where the status bar is available: the split view controller above the status bar.
-/// The split view controller is swapped when the timeline layout changes. The status bar stays.
+/// The main window’s content: the split view controller beside the AI assistant column.
+/// The split view controller is swapped when the timeline layout changes.
 final class MainWindowContentViewController: NSViewController {
-
-	let statusBarView = MainWindowStatusBarView()
 
 	var splitViewController: NSSplitViewController? {
 		didSet {
@@ -22,17 +20,6 @@ final class MainWindowContentViewController: NSViewController {
 			}
 		}
 	}
-
-	var isStatusBarHidden = false {
-		didSet {
-			if isStatusBarHidden != oldValue {
-				updateStatusBarVisibility()
-			}
-		}
-	}
-
-	private var splitViewBottomToStatusBarConstraint: NSLayoutConstraint?
-	private var splitViewBottomToEdgeConstraint: NSLayoutConstraint?
 
 	// The AI assistant: a column pushed in at the right edge, and the button that opens it.
 	let assistant = AssistantModel()
@@ -51,24 +38,19 @@ final class MainWindowContentViewController: NSViewController {
 	override func loadView() {
 		view = NSView()
 
-		statusBarView.translatesAutoresizingMaskIntoConstraints = false
 		assistantPanel.translatesAutoresizingMaskIntoConstraints = false
 		assistantButton.translatesAutoresizingMaskIntoConstraints = false
-		view.addSubview(statusBarView)
 		view.addSubview(assistantButton)
 		view.addSubview(assistantPanel)
 		let width = assistantPanel.widthAnchor.constraint(equalToConstant: assistant.isOpen ? Self.assistantWidth : 0)
 		assistantWidthConstraint = width
 		NSLayoutConstraint.activate([
-			statusBarView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-			statusBarView.trailingAnchor.constraint(equalTo: assistantPanel.leadingAnchor),
-			statusBarView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
 			assistantPanel.topAnchor.constraint(equalTo: view.topAnchor),
 			assistantPanel.bottomAnchor.constraint(equalTo: view.bottomAnchor),
 			assistantPanel.trailingAnchor.constraint(equalTo: view.trailingAnchor),
 			width,
 			assistantButton.trailingAnchor.constraint(equalTo: assistantPanel.leadingAnchor, constant: -8),
-			assistantButton.bottomAnchor.constraint(equalTo: statusBarView.topAnchor, constant: -8)
+			assistantButton.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -8)
 		])
 		assistantPanel.isHidden = !assistant.isOpen
 		assistantButton.isHidden = assistant.isOpen
@@ -127,9 +109,6 @@ private extension MainWindowContentViewController {
 			oldSplitViewController.view.removeFromSuperview()
 			oldSplitViewController.removeFromParent()
 		}
-		splitViewBottomToStatusBarConstraint = nil
-		splitViewBottomToEdgeConstraint = nil
-
 		guard let splitViewController else {
 			return
 		}
@@ -137,24 +116,13 @@ private extension MainWindowContentViewController {
 		addChild(splitViewController)
 		let splitView = splitViewController.view
 		splitView.translatesAutoresizingMaskIntoConstraints = false
-		view.addSubview(splitView, positioned: .below, relativeTo: statusBarView)
+		view.addSubview(splitView, positioned: .below, relativeTo: assistantButton)
 
-		splitViewBottomToStatusBarConstraint = splitView.bottomAnchor.constraint(equalTo: statusBarView.topAnchor)
-		splitViewBottomToEdgeConstraint = splitView.bottomAnchor.constraint(equalTo: view.bottomAnchor)
 		NSLayoutConstraint.activate([
 			splitView.topAnchor.constraint(equalTo: view.topAnchor),
+			splitView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
 			splitView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
 			splitView.trailingAnchor.constraint(equalTo: assistantPanel.leadingAnchor)
 		])
-		updateStatusBarVisibility()
-	}
-
-	func updateStatusBarVisibility() {
-		statusBarView.isHidden = isStatusBarHidden
-		// Deactivate before activating so the two bottom constraints never conflict.
-		splitViewBottomToStatusBarConstraint?.isActive = false
-		splitViewBottomToEdgeConstraint?.isActive = false
-		let activeConstraint = isStatusBarHidden ? splitViewBottomToEdgeConstraint : splitViewBottomToStatusBarConstraint
-		activeConstraint?.isActive = true
 	}
 }

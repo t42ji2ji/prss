@@ -18,8 +18,6 @@ import RSCoreObjC
 import RSCoreResources
 import RSWeb
 import Secrets
-import CrashReporter
-import Sparkle
 import Images
 import HTMLMetadata
 
@@ -28,7 +26,7 @@ let appName = "NetNewsWire"
 @MainActor var appDelegate: AppDelegate!
 
 @main
-@MainActor final class AppDelegate: NSObject, NSApplicationDelegate, NSUserInterfaceValidations, UNUserNotificationCenterDelegate, UnreadCountProvider, SPUStandardUserDriverDelegate, SPUUpdaterDelegate {
+@MainActor final class AppDelegate: NSObject, NSApplicationDelegate, NSUserInterfaceValidations, UNUserNotificationCenterDelegate, UnreadCountProvider {
 
 	static private let logger = Logger(subsystem: Logger.nnwSubsystem, category: "AppDelegate")
 
@@ -53,9 +51,6 @@ let appName = "NetNewsWire"
 
 	@IBOutlet var debugMenuItem: NSMenuItem!
 	@IBOutlet var useColumnLayoutMenuItem: NSMenuItem?
-	@IBOutlet var showStatusBarMenuItem: NSMenuItem?
-	@IBOutlet var showStatusBarThemeMenuMenuItem: NSMenuItem?
-	@IBOutlet var checkForUpdatesMenuItem: NSMenuItem!
 
 	var unreadCount = 0 {
 		didSet {
@@ -95,12 +90,8 @@ let appName = "NetNewsWire"
 	private var activityLogWindowController: ActivityLogWindowController?
 	private var errorLogWindowController: ErrorLogWindowController?
 	private var dinosaurWindowController: DinosaursWindowController?
-	private var crashReportWindowController: CrashReportWindowController? // For testing only
-	private var cloudKitStatsWindowController: CloudKitStatsWindowController?
 	private var accountStatsWindowController: AccountStatsWindowController?
 	private let appMovementMonitor: RSAppMovementMonitor
-	private var softwareUpdater: SPUUpdater?
-	private var crashReporter: PLCrashReporter?
 
 	private var themeImportPath: String?
 
@@ -111,12 +102,6 @@ let appName = "NetNewsWire"
 		super.init()
 
 		appDelegate = self
-		let crashReporterConfig = PLCrashReporterConfig.defaultConfiguration()
-		if let crashReporter = PLCrashReporter(configuration: crashReporterConfig) {
-			crashReporter.enable()
-			self.crashReporter = crashReporter
-		}
-
 		// Register before window restoration, which happens before applicationDidFinishLaunching.
 		AppDefaults.registerDefaults()
 
@@ -168,27 +153,6 @@ let appName = "NetNewsWire"
 		installAssistantMenuItem()
 		installNewspaperMenuItem()
 
-		// Ensure the Sparkle feed URL is one of the two supported URLs.
-		// Default to the release builds URL from Info.plist.
-		if let infoDictionary = Bundle.main.infoDictionary,
-		   let releaseBuildsURL = infoDictionary["SUFeedURL"] as? String,
-		   let testBuildsURL = infoDictionary["FeedURLForTestBuilds"] as? String,
-		   let currentFeedURL = UserDefaults.standard.string(forKey: "SUFeedURL"),
-		   currentFeedURL != releaseBuildsURL && currentFeedURL != testBuildsURL {
-			UserDefaults.standard.set(releaseBuildsURL, forKey: "SUFeedURL")
-		}
-
-		// Initialize Sparkle...
-		let hostBundle = Bundle.main
-		let updateDriver = SPUStandardUserDriver(hostBundle: hostBundle, delegate: self)
-		softwareUpdater = SPUUpdater(hostBundle: hostBundle, applicationBundle: hostBundle, userDriver: updateDriver, delegate: self)
-
-		do {
-			try softwareUpdater?.start()
-		} catch {
-			Self.logger.error("Failed to start software updater with error: \(error.localizedDescription)")
-		}
-
 		let isFirstRun = AppDefaults.isFirstRun
 		if isFirstRun {
 			Self.logger.debug("Is first run.")
@@ -200,7 +164,6 @@ let appName = "NetNewsWire"
 		}
 
 		updateColumnLayoutMenuItem()
-		updateStatusBarMenuItems()
 
 		if mainWindowController == nil {
 			let mainWindowController = createAndShowMainWindow()
@@ -245,11 +208,6 @@ let appName = "NetNewsWire"
 		ArticleThemesManager.shared.start()
 		NetworkMonitor.shared.start()
 
-#if !SKIP_APP_GROUP_ACCESS
-		ExtensionContainersFile.shared.start()
-		ExtensionFeedAddRequestFile.shared.start()
-#endif
-
 		refreshTimer = AccountRefreshTimer()
 		ArticleStatusSyncTimer.shared.start()
 
@@ -275,12 +233,6 @@ let appName = "NetNewsWire"
 
 		if !AppDefaults.showDebugMenu {
 			debugMenuItem.menu?.removeItem(debugMenuItem)
-		}
-
-		Task {
-			if let crashReporter {
-				CrashReporter.check(crashReporter: crashReporter)
-			}
 		}
 	}
 
@@ -383,7 +335,6 @@ let appName = "NetNewsWire"
 
 	func userDefaultsDidChange() {
 		updateColumnLayoutMenuItem()
-		updateStatusBarMenuItems()
 
 		if lastRefreshInterval != AppDefaults.refreshInterval {
 			refreshTimer?.update()
@@ -480,14 +431,6 @@ let appName = "NetNewsWire"
 
 		if item.action == #selector(showAddFeedWindow(_:)) || item.action == #selector(showAddFolderWindow(_:)) {
 			return !isDisplayingSheet && !AccountManager.shared.activeAccounts.isEmpty
-		}
-
-		if item.action == #selector(showCloudKitStats(_:)) {
-			return AccountManager.shared.hasiCloudAccount
-		}
-
-		if item.action == #selector(toggleStatusBarThemeMenu(_:)) {
-			return AppDefaults.showStatusBar
 		}
 
 		if item.action == #selector(toggleWebInspectorEnabled(_:)) {
@@ -761,18 +704,6 @@ let appName = "NetNewsWire"
 	@IBAction func toggleColumnLayout(_ sender: Any?) {
 		AppDefaults.useColumnLayout.toggle()
 	}
-
-	@IBAction func toggleStatusBar(_ sender: Any?) {
-		AppDefaults.showStatusBar.toggle()
-	}
-
-	@IBAction func toggleStatusBarThemeMenu(_ sender: Any?) {
-		AppDefaults.showStatusBarThemeMenu.toggle()
-	}
-
-	@IBAction func checkForUpdates(_ sender: Any?) {
-		softwareUpdater?.checkForUpdates()
-	}
 }
 
 // MARK: - Debug Menu
@@ -788,18 +719,6 @@ extension AppDelegate {
 			account.debugDropConditionalGetInfo()
 		}
 #endif
-	}
-
-	@IBAction func debugTestCrashReporterWindow(_ sender: Any?) {
-		#if DEBUG
-			crashReportWindowController = CrashReportWindowController(crashLogText: "This is a test crash log.")
-			crashReportWindowController!.testing = true
-			crashReportWindowController!.showWindow(self)
-		#endif
-	}
-
-	@IBAction func debugTestCrashReportSending(_ sender: Any?) {
-		CrashReporter.sendCrashLogText("This is a test. Hi, Brent.")
 	}
 
 	@IBAction func forceCrash(_ sender: Any?) {
@@ -828,13 +747,6 @@ extension AppDelegate {
 
 	@IBAction func openImageCacheFolder(_ sender: Any?) {
 		NSWorkspace.shared.open(AppConfig.cacheFolder)
-	}
-
-	@IBAction func showCloudKitStats(_ sender: Any?) {
-		if cloudKitStatsWindowController == nil {
-			cloudKitStatsWindowController = CloudKitStatsWindowController()
-		}
-		cloudKitStatsWindowController?.showWindow(self)
 	}
 
 	@IBAction func showAccountStats(_ sender: Any?) {
@@ -887,19 +799,6 @@ extension AppDelegate {
 
 	@MainActor func updateColumnLayoutMenuItem() {
 		useColumnLayoutMenuItem?.state = AppDefaults.useColumnLayout ? .on : .off
-	}
-
-	@MainActor func updateStatusBarMenuItems() {
-		if AppDefaults.showStatusBar {
-			showStatusBarMenuItem?.title = NSLocalizedString("Hide Status Bar", comment: "Command")
-		} else {
-			showStatusBarMenuItem?.title = NSLocalizedString("Show Status Bar", comment: "Command")
-		}
-		if AppDefaults.showStatusBarThemeMenu {
-			showStatusBarThemeMenuMenuItem?.title = NSLocalizedString("Hide Theme Menu in Status Bar", comment: "Command")
-		} else {
-			showStatusBarThemeMenuMenuItem?.title = NSLocalizedString("Show Theme Menu in Status Bar", comment: "Command")
-		}
 	}
 
 	func importTheme(url: URL) {

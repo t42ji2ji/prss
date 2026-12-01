@@ -14,10 +14,7 @@
         <customObject id="-3" userLabel="Application" customClass="NSObject"/>
         <customObject id="Voe-Tx-rLC" customClass="AppDelegate" customModule="NetNewsWire" customModuleProvider="target">
             <connections>
-                <outlet property="checkForUpdatesMenuItem" destination="1nF-7O-aKU" id="JmT-jc-DJ8"/>
                 <outlet property="debugMenuItem" destination="UqE-mp-gtV" id="OnR-lr-Zlt"/>
-                <outlet property="showStatusBarMenuItem" destination="stB-ar-mI1" id="stB-ar-oU1"/>
-                <outlet property="showStatusBarThemeMenuMenuItem" destination="stT-hm-mI1" id="stT-hm-oU1"/>
                 <outlet property="useColumnLayoutMenuItem" destination="ucL-ay-0ut" id="ucL-ou-tl1"/>
             </connections>
         </customObject>
@@ -37,12 +34,6 @@
                             <menuItem title="Preferences…" keyEquivalent="," id="BOF-NM-1cW">
                                 <connections>
                                     <action selector="showPreferences:" target="-1" id="Syu-AN-6P4"/>
-                                </connections>
-                            </menuItem>
-                            <menuItem title="Check for Updates…" id="1nF-7O-aKU">
-                                <modifierMask key="keyEquivalentModifierMask"/>
-                                <connections>
-                                    <action selector="checkForUpdates:" target="-1" id="htt-e3-mEy"/>
                                 </connections>
                             </menuItem>
                             <menuItem isSeparatorItem="YES" id="wFC-TO-SCJ"/>
@@ -440,19 +431,6 @@
                                 </connections>
                             </menuItem>
                             <menuItem isSeparatorItem="YES" id="3ut-x3-H83"/>
-                            <menuItem title="Show Status Bar" id="stB-ar-mI1">
-                                <modifierMask key="keyEquivalentModifierMask"/>
-                                <connections>
-                                    <action selector="toggleStatusBar:" target="Voe-Tx-rLC" id="stB-ar-aC1"/>
-                                </connections>
-                            </menuItem>
-                            <menuItem title="Show Theme Menu in Status Bar" id="stT-hm-mI1">
-                                <modifierMask key="keyEquivalentModifierMask"/>
-                                <connections>
-                                    <action selector="toggleStatusBarThemeMenu:" target="Voe-Tx-rLC" id="stT-hm-aC1"/>
-                                </connections>
-                            </menuItem>
-                            <menuItem isSeparatorItem="YES" id="jKG-b2-ZWf"/>
                             <menuItem title="Show Toolbar" keyEquivalent="t" id="snW-S8-Cw5">
                                 <modifierMask key="keyEquivalentModifierMask" option="YES" command="YES"/>
                                 <connections>
@@ -558,18 +536,6 @@
                     <modifierMask key="keyEquivalentModifierMask"/>
                     <menu key="submenu" title="Debug" id="NOT-8E-ykF">
                         <items>
-                            <menuItem title="Test Crash Reporter Window" id="gVd-kQ-efj">
-                                <modifierMask key="keyEquivalentModifierMask"/>
-                                <connections>
-                                    <action selector="debugTestCrashReporterWindow:" target="-1" id="v4U-8D-e5t"/>
-                                </connections>
-                            </menuItem>
-                            <menuItem title="Test Crash Log Sender" id="XJG-gO-OKi">
-                                <modifierMask key="keyEquivalentModifierMask"/>
-                                <connections>
-                                    <action selector="debugTestCrashReportSending:" target="-1" id="olQ-kb-kkm"/>
-                                </connections>
-                            </menuItem>
                             <menuItem title="Force Crash" id="gVt-cz-eoJ">
                                 <modifierMask key="keyEquivalentModifierMask"/>
                                 <connections>
@@ -659,12 +625,6 @@
                             <menuItem title="Error Log" keyEquivalent="9" id="erl-0g-Kw7">
                                 <connections>
                                     <action selector="showErrorLog:" target="-1" id="erl-1h-Lx8"/>
-                                </connections>
-                            </menuItem>
-                            <menuItem title="iCloud Storage Stats" id="dLy-xR-u6N">
-                                <modifierMask key="keyEquivalentModifierMask"/>
-                                <connections>
-                                    <action selector="showCloudKitStats:" target="-1" id="ypX-Ya-bcD"/>
                                 </connections>
                             </menuItem>
                             <menuItem title="Account Stats" id="aS7-kP-m3Q">

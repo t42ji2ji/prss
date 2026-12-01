@@ -63,7 +63,6 @@ struct Assets {
 		static let preferencesToolbarAccounts = RSImage(symbol: "at")!
 		static let preferencesToolbarGeneral = RSImage(symbol: "gearshape")!
 		static let preferencesToolbarTimeline = RSImage(symbol: "list.bullet.rectangle")!
-		static let preferencesToolbarAdvanced = RSImage(symbol: "gearshape.2")!
 		static let readClosed = RSImage(symbol: "largecircle.fill.circle")!
 		static let readOpen = RSImage(symbol: "circle")!
 		static let refresh = RSImage(symbol: "arrow.clockwise")!

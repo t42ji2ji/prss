@@ -13,34 +13,12 @@ extension Notification.Name {
 	static let timelineShowSeparatorsDidChange = Notification.Name("TimelineShowSeparatorsDidChangeNotification")
 }
 
-/// What the status bar’s count text shows. Clicking the text cycles through them.
-enum StatusBarCountMode: Int {
-	case unreadCount = 0
-	case foldersAndFeeds = 1
-	case lastRefresh = 2
-
-	/// The mode after this one when clicking. Skips the unread count when unread counts are hidden.
-	func next(includingUnreadCount: Bool) -> StatusBarCountMode {
-		switch self {
-		case .lastRefresh:
-			includingUnreadCount ? .unreadCount : .foldersAndFeeds
-		case .unreadCount:
-			.foldersAndFeeds
-		case .foldersAndFeeds:
-			.lastRefresh
-		}
-	}
-}
-
 extension AppDefaults.Key {
 	static let legacyWindowState = "windowState"
 	static let secureWindowState = "secureWindowState"
 	static let useColumnLayout = "useColumnLayout"
 	static let timelineShowSeparators = "timelineShowSeparators"
 	static let legacyTimelineShowSeparators = "CorreiaSeparators" // Formerly a hidden pref
-	static let showStatusBar = "showStatusBar"
-	static let showStatusBarThemeMenu = "showStatusBarThemeMenu"
-	static let statusBarCountMode = "statusBarCountMode"
 	static let openInBrowserInBackground = "openInBrowserInBackground"
 	static let subscribeToFeedsInDefaultBrowser = "subscribeToFeedsInDefaultBrowser"
 	static let articleTextSize = "articleTextSize"
@@ -201,45 +179,6 @@ extension AppDefaults {
 		}
 	}
 
-	/// The main window status bar. Applies to all windows.
-	static var showStatusBar: Bool {
-		get {
-			UserDefaults.standard.bool(forKey: Key.showStatusBar)
-		}
-		set {
-			UserDefaults.standard.set(newValue, forKey: Key.showStatusBar)
-		}
-	}
-
-	/// The status bar is off by default on macOS 26 and on by default everywhere else.
-	private static var showStatusBarDefault: Bool {
-		if #available(macOS 27.0, *) {
-			return true
-		}
-		if #available(macOS 26.0, *) {
-			return false
-		}
-		return true
-	}
-
-	static var showStatusBarThemeMenu: Bool {
-		get {
-			UserDefaults.standard.bool(forKey: Key.showStatusBarThemeMenu)
-		}
-		set {
-			UserDefaults.standard.set(newValue, forKey: Key.showStatusBarThemeMenu)
-		}
-	}
-
-	static var statusBarCountMode: StatusBarCountMode {
-		get {
-			StatusBarCountMode(rawValue: UserDefaults.standard.integer(forKey: Key.statusBarCountMode)) ?? .lastRefresh
-		}
-		set {
-			UserDefaults.standard.set(newValue.rawValue, forKey: Key.statusBarCountMode)
-		}
-	}
-
 	static var timelineShowSeparators: Bool {
 		get {
 			UserDefaults.standard.bool(forKey: Key.timelineShowSeparators)
@@ -290,9 +229,6 @@ extension AppDefaults {
 
 		let platformDefaults: [String: Any] = [
 			Key.useColumnLayout: false,
-			Key.showStatusBar: Self.showStatusBarDefault,
-			Key.showStatusBarThemeMenu: true,
-			Key.statusBarCountMode: StatusBarCountMode.lastRefresh.rawValue,
 			"NSScrollViewShouldScrollUnderTitlebar": false,
 			Key.refreshInterval: RefreshInterval.every2Hours.rawValue,
 			Key.showDebugMenu: showDebugMenu,
