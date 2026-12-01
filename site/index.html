@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en" data-lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PRSS — your feeds, as a newspaper</title>
+<meta name="description" content="A free, open-source RSS reader for Mac that lays your feeds out as a newspaper, with an AI sidebar that uses your own Claude Code or Codex.">
+<meta name="theme-color" content="#1c1c1f">
+<link rel="canonical" href="https://prss.dorara.app/">
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
+<link rel="icon" type="image/png" sizes="192x192" href="favicon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="PRSS">
+<meta property="og:url" content="https://prss.dorara.app/">
+<meta property="og:title" content="PRSS — your feeds, as a newspaper">
+<meta property="og:description" content="A free, open-source RSS reader for Mac: a newspaper front page, and an AI sidebar that uses your own Claude Code or Codex.">
+<meta property="og:image" content="https://prss.dorara.app/og-image.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://prss.dorara.app/og-image.png">
+<script>
+  (function () {
+    var lang = null;
+    try { lang = localStorage.getItem("prss-lang"); } catch (e) {}
+    if (lang !== "en" && lang !== "zh") lang = /^zh/i.test(navigator.language || "") ? "zh" : "en";
+    document.documentElement.setAttribute("data-lang", lang);
+    document.documentElement.lang = lang === "zh" ? "zh-Hant-TW" : "en";
+  })();
+</script>
+<link rel="stylesheet" href="style.css?v=1">
+</head>
+<body>
+
+<header class="top">
+  <span class="wordmark"><img src="favicon-192.png" width="24" height="24" alt="">PRSS</span>
+  <div class="lang" role="group" aria-label="Language / 語言">
+    <button type="button" data-set-lang="en">EN</button>
+    <button type="button" data-set-lang="zh">中文</button>
+  </div>
+</header>
+
+<main>
+  <section class="hero">
+    <h1><span class="en">Your feeds,<br>as a newspaper.</span><span class="zh">把訂閱<br>排成一份報紙。</span></h1>
+    <ul class="keys">
+      <li><span class="en">Free &amp; open source</span><span class="zh">免費開源</span></li>
+      <li><span class="en">Native Mac app</span><span class="zh">原生 Mac app</span></li>
+      <li><span class="en">AI with your own Claude Code or Codex</span><span class="zh">AI 用你自己的 Claude Code 或 Codex</span></li>
+    </ul>
+    <div class="actions">
+      <a class="btn" href="https://github.com/t42ji2ji/prss/releases/latest/download/PRSS.dmg"><span class="en">Download for Mac</span><span class="zh">下載 Mac 版</span></a>
+      <a class="btn ghost" href="https://github.com/t42ji2ji/prss">GitHub</a>
+    </div>
+    <p class="fine"><span class="en">macOS 15 or later</span><span class="zh">macOS 15 以上</span></p>
+    <figure class="shot"><img src="assets/paper.webp" width="1800" height="1075" alt="PRSS newspaper layout: a row of the past seven days, then a front page with a large lead story and smaller cards"></figure>
+  </section>
+
+  <section class="feat">
+    <div class="txt">
+      <h2><span class="en">A front page, not a list</span><span class="zh">頭版，不是清單</span></h2>
+      <p><span class="en">Tick the sources you want and they become today’s paper: a lead story, pictures, and a row for each of the past seven days. Every folder gets its own front page.</span><span class="zh">勾選要看的來源，它們就排成今天的報紙：頭條、大圖，上面一排是過去七天。每個資料夾也有自己的頭版。</span></p>
+    </div>
+  </section>
+
+  <section class="feat">
+    <div class="txt">
+      <h2><span class="en">Ask about the article <kbd>⌘J</kbd></span><span class="zh">邊讀邊問 <kbd>⌘J</kbd></span></h2>
+      <p><span class="en">The sidebar talks to the Claude Code or Codex already on your Mac, with the open article attached. No API key, no extra account.</span><span class="zh">側欄直接用你 Mac 上已經裝好的 Claude Code 或 Codex，打開的文章自動帶進去。不用 API key，也不用另外註冊。</span></p>
+    </div>
+    <figure class="shot"><img src="assets/assistant.webp" width="1800" height="1075" loading="lazy" alt="An article about Anatolia's wild horses, with the AI sidebar answering questions about it"></figure>
+  </section>
+
+  <section class="grid">
+    <div>
+      <h3><span class="en">Morning brief</span><span class="zh">今日閱讀重點</span></h3>
+      <p><span class="en">Each morning your AI reads the past day’s new articles and writes up what matters, in Traditional Chinese.</span><span class="zh">每天早上，AI 讀過去一天的新文章，用中文整理出重點。</span></p>
+    </div>
+    <div>
+      <h3><span class="en">Translation</span><span class="zh">翻譯</span></h3>
+      <p><span class="en">One click puts a Traditional Chinese translation under each paragraph, next to the original.</span><span class="zh">按一下，每段原文下面就出現繁體中文翻譯。</span></p>
+    </div>
+    <div>
+      <h3><span class="en">Reader View, on your Mac</span><span class="zh">本機閱讀模式</span></h3>
+      <p><span class="en">Pulls the full article out of the page with Mozilla’s Readability. Nothing goes through a server.</span><span class="zh">用 Mozilla Readability 在本機抓出全文，不經過任何伺服器。</span></p>
+    </div>
+    <div>
+      <h3><span class="en">Built on NetNewsWire</span><span class="zh">以 NetNewsWire 為基礎</span></h3>
+      <p><span class="en">Fast, native, and your subscriptions stay on your Mac. No account to make.</span><span class="zh">快、原生，訂閱都存在你的 Mac 上，不用註冊帳號。</span></p>
+    </div>
+  </section>
+
+  <section class="end">
+    <img src="assets/icon.png" width="128" height="128" alt="">
+    <h2><span class="en">Read the news like news.</span><span class="zh">把新聞讀成新聞。</span></h2>
+    <a class="btn" href="https://github.com/t42ji2ji/prss/releases/latest/download/PRSS.dmg"><span class="en">Download for Mac</span><span class="zh">下載 Mac 版</span></a>
+    <p class="fine"><span class="en">The AI features need <a href="https://docs.anthropic.com/en/docs/claude-code">Claude Code</a> or <a href="https://github.com/openai/codex">Codex</a> installed and signed in. Everything else works without them.</span><span class="zh">AI 功能需要先裝好並登入 <a href="https://docs.anthropic.com/en/docs/claude-code">Claude Code</a> 或 <a href="https://github.com/openai/codex">Codex</a>，其他功能不需要。</span></p>
+  </section>
+</main>
+
+<footer>
+  <p><a href="https://github.com/t42ji2ji/prss">GitHub</a> · GPL-3.0 · <a href="https://dorara.app">dorara.app</a></p>
+  <p><span class="en">Based on <a href="https://netnewswire.com">NetNewsWire</a> by Ranchero Software (MIT).</span><span class="zh">以 Ranchero Software 的 <a href="https://netnewswire.com">NetNewsWire</a>（MIT）為基礎。</span></p>
+  <p><span class="en">Claude and Codex are trademarks of Anthropic and OpenAI. PRSS is not affiliated with either. Screenshots show public feeds.</span><span class="zh">Claude 和 Codex 是 Anthropic 和 OpenAI 的商標，PRSS 與兩家公司無關。截圖中是公開的 RSS 來源。</span></p>
+</footer>
+
+<script src="main.js?v=1"></script>
+</body>
+</html>

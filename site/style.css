@@ -1,0 +1,99 @@
+:root {
+  --canvas: #f4f4f6;   /* the newspaper layout's light canvas */
+  --card: #fff;
+  --ink: #1c1c1f;      /* the app icon's ink */
+  --muted: #6b6b72;
+  --faint: #9a9aa1;
+  --line: rgba(28, 28, 31, .1);
+  --red: #e34f3b;      /* Paper.red, the dot in the icon */
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0; background: var(--canvas); color: var(--ink);
+  font: 17px/1.55 -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang TC", "Helvetica Neue", sans-serif;
+  -webkit-font-smoothing: antialiased; overflow-x: hidden;
+}
+a { color: inherit; }
+img { display: block; max-width: 100%; height: auto; }
+
+[data-lang="en"] .zh, [data-lang="zh"] .en { display: none; }
+
+.top {
+  display: flex; justify-content: space-between; align-items: center;
+  max-width: 1180px; margin: 0 auto; padding: 18px 24px;
+}
+.wordmark { display: flex; align-items: center; gap: 9px; font-weight: 700; letter-spacing: -.01em; }
+.wordmark img { transform: scale(1.25); }
+.lang { display: flex; border: 1px solid var(--line); border-radius: 999px; padding: 2px; background: var(--card); }
+.lang button {
+  font: inherit; font-size: 13px; color: var(--muted); background: none; border: 0;
+  padding: 4px 11px; border-radius: 999px; cursor: pointer;
+}
+.lang button:hover { color: var(--ink); }
+.lang button[aria-pressed="true"] { background: var(--ink); color: #fff; }
+
+.hero { text-align: center; padding: 40px 24px 0; }
+h1 {
+  font-size: clamp(44px, 8vw, 88px); line-height: 1.02; letter-spacing: -.04em;
+  font-weight: 800; margin: 0 0 24px;
+}
+h1::before {
+  content: ""; display: block; width: 14px; height: 14px; border-radius: 50%;
+  background: var(--red); margin: 0 auto 26px;
+}
+.keys { list-style: none; padding: 0; margin: 0 0 30px; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.keys li { font-size: 14px; color: var(--muted); background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 4px 13px; }
+.actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+.btn {
+  display: inline-block; text-decoration: none; font-weight: 600; font-size: 16px; cursor: pointer;
+  background: var(--red); color: #fff; border-radius: 12px; padding: 12px 22px;
+  border: 1px solid var(--red); transition: transform .12s, filter .12s;
+}
+.btn:hover { filter: brightness(1.06); transform: translateY(-1px); }
+.btn:active { transform: translateY(0); filter: brightness(.95); }
+.btn.ghost { background: var(--card); color: var(--ink); border-color: var(--line); }
+.fine { font-size: 13px; color: var(--faint); margin: 14px 0 0; }
+.fine a { color: var(--muted); }
+
+.shot { margin: 56px auto 0; max-width: 1180px; }
+.shot img {
+  width: 100%; border-radius: 14px;
+  box-shadow: 0 0 0 1px var(--line), 0 30px 80px -30px rgba(28, 28, 31, .35);
+}
+
+.feat, .grid, .end { max-width: 1180px; margin: 0 auto; padding: 120px 24px 0; }
+.feat .txt { max-width: 640px; margin: 0 auto; text-align: center; }
+.feat .shot { margin-top: 40px; }
+h2 { font-size: clamp(28px, 3.6vw, 42px); line-height: 1.12; letter-spacing: -.03em; margin: 0 0 12px; }
+.txt p { color: var(--muted); margin: 0; }
+kbd {
+  font: 600 .55em/1 -apple-system, BlinkMacSystemFont, sans-serif; vertical-align: middle;
+  border: 1px solid var(--line); background: var(--card); border-radius: 7px; padding: 5px 8px; color: var(--muted);
+}
+
+.grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+.grid div { background: var(--card); border-radius: 16px; padding: 24px; box-shadow: 0 1px 2px rgba(28, 28, 31, .06); }
+.grid h3 { font-size: 18px; letter-spacing: -.01em; margin: 0 0 8px; }
+.grid p { font-size: 15px; color: var(--muted); margin: 0; }
+
+.end { text-align: center; padding-bottom: 20px; }
+.end img { width: 112px; margin: 0 auto 8px; }
+.end h2 { font-size: clamp(32px, 5vw, 56px); margin-bottom: 28px; }
+.end .fine { max-width: 34em; margin: 20px auto 0; }
+
+footer { max-width: 1180px; margin: 80px auto 0; padding: 28px 24px 48px; border-top: 1px solid var(--line); color: var(--faint); font-size: 13px; text-align: center; }
+footer p { margin: 4px 0; }
+footer a { text-decoration: none; color: var(--muted); }
+footer a:hover { color: var(--ink); }
+
+@media (max-width: 900px) {
+  .grid { grid-template-columns: 1fr 1fr; }
+}
+@media (max-width: 560px) {
+  .hero { padding-top: 24px; }
+  .feat, .grid, .end { padding-top: 88px; }
+  .grid { grid-template-columns: 1fr; }
+  .shot { margin-top: 40px; }
+  .shot img { border-radius: 8px; }
+}
