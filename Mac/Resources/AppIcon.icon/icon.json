@@ -1,11 +1,8 @@
 {
-  "fill" : { "solid" : "srgb:1.00000,1.00000,1.00000,1.00000" },
+  "fill" : { "solid" : "srgb:0.11000,0.11000,0.12000,1.00000" },
   "groups" : [
     {
-      "layers" : [
-        { "glass" : false, "image-name" : "line.png", "name" : "line" },
-        { "glass" : false, "image-name" : "headline.png", "name" : "headline" }
-      ],
+      "layers" : [ { "glass" : false, "image-name" : "p.png", "name" : "p" } ],
       "lighting" : "combined",
       "shadow" : { "kind" : "none", "opacity" : 0 },
       "specular" : false,
