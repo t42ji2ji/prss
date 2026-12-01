@@ -8,6 +8,8 @@ import AppKit
 //   f  簡約：漸層滿版底，三條白線（一頁報紙的標題與內文）
 // 用法：swift tools/make-icon.swift <a|b|c> <root>   → 寫入 Mac/Resources/Assets.xcassets/AppIcon.appiconset
 //       swift tools/make-icon.swift preview <out.png> [款式…]  → 並排（預設 a b c）
+//       swift tools/make-icon.swift icon <root>   → 寫入 Mac/Resources/AppIcon.icon（d 款，macOS 26 起用這份）
+//         舊式 appiconset 在 macOS 26 起會被系統自動加玻璃反光與陰影；.icon 能把 glass、specular、shadow 全關，圖示才是平的
 // macOS 圖示格線：1024 畫布、824 主體、圓角 185
 func rgb(_ r: CGFloat, _ g: CGFloat, _ b: CGFloat) -> CGColor { CGColor(red: r, green: g, blue: b, alpha: 1) }
 let red = rgb(0.89, 0.31, 0.23)          // Paper.red
@@ -114,8 +116,48 @@ func png(_ img: NSImage, _ px: Int, _ py: Int? = nil) -> Data {
     return rep.representation(using: .png, properties: [:])!
 }
 
+// d 款拆成兩層，畫在 .icon 的 1024 畫布上（整張就是圖示主體，系統自己裁圓角）
+func layer(_ name: String) -> NSImage {
+    NSImage(size: NSSize(width: 1024, height: 1024), flipped: true) { _ in
+        let ctx = NSGraphicsContext.current!.cgContext
+        ctx.scaleBy(x: 1024 / 824, y: 1024 / 824); ctx.translateBy(x: -100, y: -100)
+        if name == "line" {
+            let line = CGRect(x: 220, y: 380, width: 584, height: 96)
+            ctx.addPath(CGPath(roundedRect: line, cornerWidth: 48, cornerHeight: 48, transform: nil)); ctx.clip()
+            let g = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: [red, orange, pink] as CFArray, locations: nil)!
+            ctx.drawLinearGradient(g, start: CGPoint(x: line.minX, y: line.midY), end: CGPoint(x: line.maxX, y: line.midY), options: [])
+        } else {
+            ctx.setFillColor(ink); ctx.addPath(CGPath(roundedRect: CGRect(x: 220, y: 548, width: 400, height: 96), cornerWidth: 48, cornerHeight: 48, transform: nil)); ctx.fillPath()
+        }
+        return true
+    }
+}
+
 let args = CommandLine.arguments
-if args[1] == "preview" {
+if args[1] == "icon" {
+    let dir = args[2] + "/Mac/Resources/AppIcon.icon/"
+    try! FileManager.default.createDirectory(atPath: dir + "Assets", withIntermediateDirectories: true)
+    for name in ["line", "headline"] { try! png(layer(name), 1024).write(to: URL(fileURLWithPath: dir + "Assets/\(name).png")) }
+    let json = """
+    {
+      "fill" : { "solid" : "srgb:1.00000,1.00000,1.00000,1.00000" },
+      "groups" : [
+        {
+          "layers" : [
+            { "glass" : false, "image-name" : "line.png", "name" : "line" },
+            { "glass" : false, "image-name" : "headline.png", "name" : "headline" }
+          ],
+          "lighting" : "combined",
+          "shadow" : { "kind" : "none", "opacity" : 0 },
+          "specular" : false,
+          "translucency" : { "enabled" : false, "value" : 0 }
+        }
+      ],
+      "supported-platforms" : { "squares" : [ "macOS" ] }
+    }
+    """
+    try! json.write(toFile: dir + "icon.json", atomically: true, encoding: .utf8)
+} else if args[1] == "preview" {
     // 三款各畫 512 和 64（看小尺寸），並排
     let sheet = NSImage(size: NSSize(width: 1760, height: 640), flipped: true) { _ in
         NSColor(white: 0.85, alpha: 1).setFill(); NSRect(x: 0, y: 0, width: 1760, height: 640).fill()
