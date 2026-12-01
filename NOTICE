@@ -1,0 +1,8 @@
+PRSS is a fork of NetNewsWire by Brent Simmons and Ranchero Software.
+
+PRSS as a whole, including all changes made in this fork, is licensed under the
+GNU General Public License v3.0 (see LICENSE).
+
+The NetNewsWire code it is based on is licensed under the MIT License; that
+license and copyright notice are kept in LICENSE-NetNewsWire and continue to
+apply to that code.
