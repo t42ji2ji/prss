@@ -8,11 +8,14 @@
   nnw subscribe URL [--folder NAME] subscribe to a feed or a site's feed (PRSS finds it from the page)
   nnw kit-archive URL [--folder NAME]
                                     a Kit newsletter's past posts (from its public /posts page) as a feed of its own
+  nnw unsubscribe FEED              remove a feed (FEED: part of its name, or its URL)
+  nnw mark ARTICLE_ID [--read|--unread] [--star|--unstar]
+  nnw confirm FEED                  open the confirmation link in the feed's newest article (after `newsletter`)
   nnw newsletter TITLE [--folder NAME]
                                     for an email-only newsletter: make a Kill the Newsletter inbox, subscribe
                                     PRSS to its feed, and print the address to sign up with
 
-Only articles from feeds still in the subscription list are shown. Only `subscribe`, `kit-archive` and `newsletter` change anything:
+Only articles from feeds still in the subscription list are shown. Reading commands change nothing; the others:
 it asks the running PRSS app to add the feed, so the app stays the only writer.
 """
 import argparse, html, json, os, re, sqlite3, subprocess, sys, tempfile, time, urllib.parse, urllib.request
@@ -153,6 +156,76 @@ def kit_archive(url, folder):
     subscribe(LOCAL_FEEDS_URL + file, folder)
 
 
+def feed_url(text):
+    """The URL of the one subscribed feed whose name contains text (or whose URL is text)."""
+    found = {url: name for _, conn, feeds in accounts() for url, name in feeds.items()
+             if text == url or text.lower() in name.lower()}
+    exact = {url: name for url, name in found.items() if name == text}
+    found = exact or found
+    if len(found) != 1:
+        sys.exit(f"{len(found)} feeds match {text!r}" + "".join(f"\n  {n}  <{u}>" for u, n in found.items()))
+    return next(iter(found.items()))
+
+
+def tell(script, *args):
+    done = subprocess.run(["osascript", "-e", f'on run argv\ntell application id "app.dorara.PRSS"\n{script}\nend tell\nend run', *args],
+                          capture_output=True, text=True, timeout=60)
+    if done.returncode != 0:
+        sys.exit(f"PRSS refused: {done.stderr.strip()}")
+    return done.stdout.strip()
+
+
+def unsubscribe(text):
+    url, name = feed_url(text)
+    tell("delete (every feed of account 1 whose url is item 1 of argv)\n"
+         "repeat with f in folders of account 1\ndelete (every feed of f whose url is item 1 of argv)\nend repeat", url)
+    print(f"unsubscribed: {name}  <{url}>")
+
+
+def mark(article_id, read, star):
+    for _, conn, feeds in accounts():
+        row = conn.execute("SELECT feedID, uniqueID, title FROM articles WHERE articleID = ?", (article_id,)).fetchone()
+        if row and row["feedID"] in feeds:
+            break
+    else:
+        sys.exit(f"no article {article_id}")
+    sets = ([f"set read of a to {str(read).lower()}"] if read is not None else []) + \
+           ([f"set starred of a to {str(star).lower()}"] if star is not None else [])
+    if not sets:
+        sys.exit("say --read, --unread, --star or --unstar")
+    tell("repeat with f in allFeeds of account 1\nif url of f is item 1 of argv then\nset a to article id (item 2 of argv) of f\n"
+         + "\n".join(sets) + "\nend if\nend repeat",
+         row["feedID"], row["uniqueID"])
+    done = ([("read" if read else "unread")] if read is not None else []) + ([("starred" if star else "unstarred")] if star is not None else [])
+    print(f"now {' and '.join(done)}: {row['title']}")
+
+
+CONFIRM = re.compile(r"confirm|verify|確認|驗證|啟用|activate", re.I)
+
+
+def confirm(text):
+    url, name = feed_url(text)
+    for _, conn, feeds in accounts():
+        row = conn.execute(f"SELECT {COLUMNS} FROM articles a LEFT JOIN statuses s ON s.articleID = a.articleID "
+                           "WHERE a.feedID = ? ORDER BY date DESC LIMIT 1", (url,)).fetchone()
+        if row:
+            break
+    else:
+        sys.exit(f"{name} has no articles yet; the confirmation email may still be on its way (PRSS refreshes it then)")
+    links = [html.unescape(h) for h, label in re.findall(r'<a[^>]+href="([^"]+)"[^>]*>(.*?)</a>', row["contentHTML"] or "", re.S)
+             if CONFIRM.search(re.sub(r"<[^>]+>", "", label))]
+    if not links:
+        sys.exit(f"no confirmation link in “{row['title']}”")
+    with tempfile.TemporaryDirectory() as tmp:
+        done = subprocess.run(["node", SHOT, links[0], "--eval", "new Promise(r => setTimeout(() => r(document.body.innerText.slice(0, 300)), 4000))",
+                               "--out", os.path.join(tmp, "shot.png")], capture_output=True, text=True, timeout=120)
+    try:
+        page = json.loads(done.stdout)["evals"][0]
+    except (ValueError, KeyError, IndexError):
+        sys.exit("couldn't open the link: " + (done.stdout + done.stderr)[-300:])
+    print(f"opened the link in “{row['title']}”; the page says:\n{page}")
+
+
 def newsletter(title, folder):
     with tempfile.TemporaryDirectory() as tmp:
         done = subprocess.run(["node", SHOT, "https://kill-the-newsletter.com/", "--type", "input[name=title]", title,
@@ -267,6 +340,14 @@ def main():
     ka = sub.add_parser("kit-archive")
     ka.add_argument("url")
     ka.add_argument("--folder")
+    sub.add_parser("unsubscribe").add_argument("feed")
+    mk = sub.add_parser("mark")
+    mk.add_argument("id")
+    mk.add_argument("--read", dest="read", action="store_true", default=None)
+    mk.add_argument("--unread", dest="read", action="store_false")
+    mk.add_argument("--star", dest="star", action="store_true", default=None)
+    mk.add_argument("--unstar", dest="star", action="store_false")
+    sub.add_parser("confirm").add_argument("feed")
     nl = sub.add_parser("newsletter")
     nl.add_argument("title")
     nl.add_argument("--folder")
@@ -274,6 +355,15 @@ def main():
 
     if opt.cmd == "subscribe":
         subscribe(opt.url, opt.folder)
+        return
+    if opt.cmd == "unsubscribe":
+        unsubscribe(opt.feed)
+        return
+    if opt.cmd == "mark":
+        mark(opt.id, opt.read, opt.star)
+        return
+    if opt.cmd == "confirm":
+        confirm(opt.feed)
         return
     if opt.cmd == "kit-archive":
         kit_archive(opt.url, opt.folder)

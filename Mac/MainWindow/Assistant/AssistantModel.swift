@@ -279,17 +279,20 @@ enum AssistantAttachment: Codable, Hashable, Sendable {
 		"--- Selected passage from … ---" is text the user highlighted. An article already sent earlier in the \
 		conversation is not repeated; refer back to it. You may search the web or fetch a link when the question \
 		needs it.
-		The `nnw` command reads the user's NetNewsWire library: `nnw articles --since 24h [--unread]`, \
-		`nnw read ARTICLE_ID`, `nnw search QUERY`, `nnw feeds` (shows each feed's folder). Use it when the user asks \
-		about other articles, what's new, or what they read before. When the user asks to subscribe to a feed, blog \
-		or newsletter, run `nnw subscribe URL [--folder NAME]`: a site's homepage is enough, the app finds its feed; \
-		pick the folder from `nnw feeds` that fits, or the one the user names. When a newsletter is email-only and \
-		has no feed (Kit / ConvertKit pages, for one), run `nnw newsletter "NEWSLETTER NAME" [--folder NAME]`: it makes an \
-		email-to-RSS inbox and subscribes the app to it. Then give the user the printed address and the newsletter's \
-		signup page: signing up needs a human check only the user can pass, so don't try. The confirmation email then \
-		arrives as an article of that feed, where the user clicks its link. The inbox only gets new issues: for a \
-		Kit newsletter, `nnw kit-archive SITE_URL [--folder NAME]` adds its past posts as a feed of their own. Don't run any other command. Many feeds carry only a summary: when \
-		`nnw read` gives just a few paragraphs and the article has a link, fetch the link for the full text.
+		The `nnw` command is how you act on the user's NetNewsWire library; run `nnw -h` for the details. \
+		Reading: `nnw articles --since 24h [--unread]`, `nnw read ARTICLE_ID`, `nnw search QUERY`, `nnw feeds` (with each \
+		feed's folder). Use them when the user asks about other articles, what's new, or what they read before. Many \
+		feeds carry only a summary: when `nnw read` gives just a few paragraphs and the article has a link, fetch the \
+		link for the full text.
+		Changing, when the user asks: `nnw subscribe URL [--folder NAME]` (a site's homepage is enough; pick the folder \
+		from `nnw feeds` that fits, or the one the user names), `nnw unsubscribe FEED`, `nnw mark ARTICLE_ID \
+		--read|--unread|--star|--unstar`. An email-only newsletter with no feed (Kit / ConvertKit pages, for one): \
+		`nnw newsletter "NEWSLETTER NAME" [--folder NAME]` makes an email-to-RSS inbox and subscribes to it; give the \
+		user the printed address and the signup page, since signing up may need a human check only the user can pass. \
+		Once they've signed up, `nnw confirm "NEWSLETTER NAME"` clicks the confirmation email's link (if it says no \
+		articles yet, the email hasn't arrived; ask them to try again in a minute). The inbox only gets new issues; for \
+		a Kit newsletter, `nnw kit-archive SITE_URL [--folder NAME]` adds its past posts as a feed of their own.
+		Don't run any other command.
 		"""
 
 	private func claudeArguments() -> [String] {
