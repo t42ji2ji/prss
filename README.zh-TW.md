@@ -28,7 +28,7 @@ AI 功能（側欄和翻譯）需要先裝好並登入 [Claude Code](https://doc
 
 ## 從原始碼編譯
 
-打開 `NetNewsWire.xcodeproj`，編譯 `NetNewsWire` scheme（scheme、target 和執行檔沿用上游的名字）。簽名設定來自 `../SharedXcodeSettings/DeveloperSettings.xcconfig`，可以用 `./setup.sh` 產生。
+打開 `NetNewsWire.xcodeproj`，編譯 `NetNewsWire` scheme（scheme、target 和執行檔沿用上游的名字）。簽名設定來自 `../SharedXcodeSettings/DeveloperSettings.xcconfig`，可以用 `./setup.sh` 產生。第一次編譯前先跑一次 `buildscripts/updateSecrets.sh` 產生 `SecretKey.swift`。
 
 ## 授權
 

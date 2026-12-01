@@ -28,7 +28,7 @@ The AI features (sidebar and translation) need [Claude Code](https://docs.anthro
 
 ## Build from source
 
-Open `NetNewsWire.xcodeproj` and build the `NetNewsWire` scheme (the scheme, target and executable keep their upstream names). Code signing settings come from `../SharedXcodeSettings/DeveloperSettings.xcconfig`; `./setup.sh` creates it for your team.
+Open `NetNewsWire.xcodeproj` and build the `NetNewsWire` scheme (the scheme, target and executable keep their upstream names). Code signing settings come from `../SharedXcodeSettings/DeveloperSettings.xcconfig`; `./setup.sh` creates it for your team. Run `buildscripts/updateSecrets.sh` once to generate `SecretKey.swift`.
 
 ## License
 

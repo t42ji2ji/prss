@@ -11,7 +11,7 @@ ICON=../Mac/Resources/Assets.xcassets/AppIcon.appiconset/Icon-MacOS-512x512@2x.p
 
 magick "$PAPER"  -resize 1800x -quality 82 assets/paper.webp
 magick "$ASSIST" -resize 1800x -quality 82 assets/assistant.webp
-magick "$PAPER"  -resize 1800x -quality 80 assets/paper.jpg   # README and the og card
+magick "$PAPER"  -resize 1800x -background "#f4f4f6" -flatten -quality 80 assets/paper.jpg   # README
 
 magick "$ICON" -resize 512x512 assets/icon.png
 magick "$ICON" -resize 32x32   favicon-32.png
