@@ -29,7 +29,7 @@
     document.documentElement.lang = lang === "zh" ? "zh-Hant-TW" : "en";
   })();
 </script>
-<link rel="stylesheet" href="style.css?v=2">
+<link rel="stylesheet" href="style.css?v=3">
 </head>
 <body>
 
@@ -57,37 +57,87 @@
     <figure class="shot"><img src="assets/paper.webp" width="1800" height="1075" alt="PRSS newspaper layout: a row of the past seven days, then a front page with a large lead story and smaller cards"></figure>
   </section>
 
-  <section class="feat">
+  <section class="feat reveal">
     <div class="txt">
       <h2><span class="en">A front page, not a list</span><span class="zh">頭版，不是清單</span></h2>
       <p><span class="en">Tick the sources you want and they become today’s paper: a lead story, pictures, and a row across the top for the past seven days. Every folder gets its own front page.</span><span class="zh">勾選要看的來源，它們就排成今天的報紙：頭條、大圖，上面一排是過去七天。每個資料夾也有自己的頭版。</span></p>
     </div>
+    <div class="demo paper-demo" data-paper aria-hidden="true">
+      <div class="win">
+        <aside class="src">
+          <div class="nav"><span class="on">頭版</span><span>收藏</span></div>
+          <div class="src-h"><span>Sources</span><span>All&nbsp;&nbsp;None</span></div>
+          <ul></ul>
+        </aside>
+        <div class="pg">
+          <div class="days"></div>
+          <div class="mast"><div><small></small><b></b></div><span class="meta"></span></div>
+          <div class="cards"></div>
+        </div>
+        <i class="cursor"></i>
+      </div>
+    </div>
   </section>
 
-  <section class="feat">
+  <section class="feat reveal">
     <div class="txt">
       <h2><span class="en">Ask about the article <kbd>⌘J</kbd></span><span class="zh">邊讀邊問 <kbd>⌘J</kbd></span></h2>
       <p><span class="en">The sidebar talks to the Claude Code or Codex already on your Mac, with the open article attached. No API key, no extra account.</span><span class="zh">側欄直接用你 Mac 上已經裝好的 Claude Code 或 Codex，打開的文章自動帶進去。不用 API key，也不用另外註冊。</span></p>
     </div>
-    <figure class="shot"><img src="assets/assistant.webp" width="1800" height="1075" loading="lazy" alt="An article about Anatolia's wild horses, with the AI sidebar answering questions about it"></figure>
+    <div class="demo ai-demo" data-ai aria-hidden="true">
+      <div class="win">
+        <article class="art">
+          <div class="art-bar"><span>‹ Paper</span><span>翻譯</span></div>
+          <div class="art-body">
+            <div class="byline"><b>Field Notes</b><span>Mara Lind</span></div>
+            <h4>Wolves return to the Alps, valley by valley</h4>
+            <small>NOV 28, 2026</small>
+            <p>For most of the last century the high valleys were quiet. Then, one winter, a farmer found tracks in the snow above the village, too large for a dog and too straight for a fox.</p>
+            <p>Since then the packs have moved west and north, one valley at a time, following the deer and the empty land that people left behind.</p>
+            <div class="img"></div>
+          </div>
+        </article>
+        <div class="side">
+          <div class="side-bar"><span class="on">Claude Code</span><span>Codex</span><span>Default ⌄</span></div>
+          <div class="msgs">
+            <div class="ctx">▤ Wolves return to the Alps, valley by valley</div>
+            <div class="q"></div>
+            <div class="a"></div>
+          </div>
+          <div class="input"><span class="chip">▤ Wolves return to the Alps…</span><span class="typed"></span><span class="ph">Ask about this article · @ to add more</span></div>
+        </div>
+        <span class="keycap">⌘J</span>
+      </div>
+    </div>
   </section>
 
-  <section class="grid">
+  <section class="grid reveal">
     <div>
+      <div class="mini tr" data-tr>
+        <p>The river changed course in a single night, and by morning the village was on the other bank.<span class="t">河流在一夜之間改道，到了早上，村子已經在對岸。</span></p>
+        <p>Nobody had moved. The water had.<span class="t">沒有人搬家，是水搬了。</span></p>
+      </div>
       <h3><span class="en">Translation</span><span class="zh">翻譯</span></h3>
       <p><span class="en">One click puts a Traditional Chinese translation under each paragraph, next to the original.</span><span class="zh">按一下，每段原文下面就出現繁體中文翻譯。</span></p>
     </div>
     <div>
+      <div class="mini rv" data-rv>
+        <i class="bar"></i><i class="ad a1"></i><i class="ad a2"></i><i class="pop"></i>
+        <i class="tt"></i><i class="ln l1"></i><i class="ln l2"></i><i class="ln l3"></i><i class="ln l4"></i>
+      </div>
       <h3><span class="en">Reader View, on your Mac</span><span class="zh">本機閱讀模式</span></h3>
       <p><span class="en">Pulls the full article out of the page with Mozilla’s Readability. Nothing goes through a server.</span><span class="zh">用 Mozilla Readability 在本機抓出全文，不經過任何伺服器。</span></p>
     </div>
     <div>
+      <div class="mini mac" data-mac>
+        <div class="box"><span class="lbl">On My Mac</span><ul></ul></div>
+      </div>
       <h3><span class="en">Stays on your Mac</span><span class="zh">資料留在你的 Mac</span></h3>
       <p><span class="en">Fast, native, and your subscriptions stay on your Mac. No account to make.</span><span class="zh">快、原生，訂閱都存在你的 Mac 上，不用註冊帳號。</span></p>
     </div>
   </section>
 
-  <section class="end">
+  <section class="end reveal">
     <img src="assets/icon.png" width="128" height="128" alt="">
     <h2><span class="en">Read the news like news.</span><span class="zh">把新聞讀成新聞。</span></h2>
     <a class="btn" href="https://github.com/t42ji2ji/prss/releases/latest/download/PRSS.dmg"><span class="en">Download for Mac</span><span class="zh">下載 Mac 版</span></a>
@@ -100,6 +150,6 @@
   <p><span class="en">Claude and Codex are trademarks of Anthropic and OpenAI. PRSS is not affiliated with either. Screenshots show public feeds.</span><span class="zh">Claude 和 Codex 是 Anthropic 和 OpenAI 的商標，PRSS 與兩家公司無關。截圖中是公開的 RSS 來源。</span></p>
 </footer>
 
-<script src="main.js?v=1"></script>
+<script src="main.js?v=2"></script>
 </body>
 </html>
