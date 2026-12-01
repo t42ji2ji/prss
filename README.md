@@ -18,7 +18,7 @@ A Mac RSS reader that lays your feeds out as a newspaper, with an AI sidebar tha
 - **AI sidebar** (⌘J): ask about the open article. It talks to the Claude Code or Codex already installed on your Mac, so there's no API key and no extra account.
 - **Translation**: one click puts a Traditional Chinese translation under each paragraph.
 - **Reader View, locally**: the full article is pulled out of the page on your Mac with Mozilla's Readability. No server in between.
-- Everything else from NetNewsWire: fast, native, and your subscriptions stay on your Mac.
+- **Stays on your Mac**: fast, native, and your subscriptions are stored locally. No account to make.
 
 ## Install
 
