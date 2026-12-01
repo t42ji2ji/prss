@@ -16,7 +16,6 @@
 
 - **報紙版面**（View ▸ Newspaper Layout）：勾選要看的來源，排成有頭條、有大圖的頭版。上面一排是過去七天，每個資料夾也有自己的頭版。
 - **AI 側欄**（⌘J）：針對正在讀的文章發問。直接用你 Mac 上已經裝好的 Claude Code 或 Codex，不用 API key，也不用另外註冊。
-- **今日閱讀重點**：每天早上 AI 讀過去一天的新文章，用中文整理重點。
 - **翻譯**：按一下，每段原文下面出現繁體中文翻譯。
 - **本機閱讀模式**：用 Mozilla Readability 在你的 Mac 上抓出全文，不經過任何伺服器。
 - 其餘都是 NetNewsWire 的底子：快、原生，訂閱存在你自己的 Mac 上。
@@ -25,7 +24,7 @@
 
 下載 [PRSS.dmg](https://github.com/t42ji2ji/prss/releases/latest/download/PRSS.dmg)，把 PRSS 拖進「應用程式」再打開。需要 macOS 15 以上。
 
-AI 功能（側欄、今日閱讀重點、翻譯）需要先裝好並登入 [Claude Code](https://docs.anthropic.com/en/docs/claude-code) 或 [Codex](https://github.com/openai/codex)，其他功能不需要。
+AI 功能（側欄和翻譯）需要先裝好並登入 [Claude Code](https://docs.anthropic.com/en/docs/claude-code) 或 [Codex](https://github.com/openai/codex)，其他功能不需要。
 
 ## 從原始碼編譯
 

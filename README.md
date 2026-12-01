@@ -16,7 +16,6 @@ A Mac RSS reader that lays your feeds out as a newspaper, with an AI sidebar tha
 
 - **Newspaper layout** (View ▸ Newspaper Layout): tick the sources you want and they become a front page with a lead story and pictures. A row on top shows each of the past seven days, and every folder gets its own front page.
 - **AI sidebar** (⌘J): ask about the open article. It talks to the Claude Code or Codex already installed on your Mac, so there's no API key and no extra account.
-- **Morning brief**: each morning the AI reads the past day's new articles and writes up the highlights (in Traditional Chinese).
 - **Translation**: one click puts a Traditional Chinese translation under each paragraph.
 - **Reader View, locally**: the full article is pulled out of the page on your Mac with Mozilla's Readability. No server in between.
 - Everything else from NetNewsWire: fast, native, and your subscriptions stay on your Mac.
@@ -25,7 +24,7 @@ A Mac RSS reader that lays your feeds out as a newspaper, with an AI sidebar tha
 
 Download [PRSS.dmg](https://github.com/t42ji2ji/prss/releases/latest/download/PRSS.dmg), drag PRSS into Applications and open it. macOS 15 or later.
 
-The AI features (sidebar, morning brief, translation) need [Claude Code](https://docs.anthropic.com/en/docs/claude-code) or [Codex](https://github.com/openai/codex) installed and signed in. Everything else works without them.
+The AI features (sidebar and translation) need [Claude Code](https://docs.anthropic.com/en/docs/claude-code) or [Codex](https://github.com/openai/codex) installed and signed in. Everything else works without them.
 
 ## Build from source
 
