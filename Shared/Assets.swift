@@ -24,15 +24,6 @@ typealias RSColor = UIColor
 
 struct Assets {
 	@MainActor struct Images {
-		static var accountBazQux: RSImage { RSImage(named: "accountBazQux")! }
-		static var accountCloudKit: RSImage { RSImage(named: "accountCloudKit")! }
-		static var accountFeedbin: RSImage { RSImage(named: "accountFeedbin")! }
-		static var accountFeedly: RSImage { RSImage(named: "accountFeedly")! }
-		static var accountFreshRSS: RSImage { RSImage(named: "accountFreshRSS")! }
-		static var accountInoreader: RSImage { RSImage(named: "accountInoreader")! }
-		static var accountNewsBlur: RSImage { RSImage(named: "accountNewsBlur")! }
-		static var accountTheOldReader: RSImage { RSImage(named: "accountTheOldReader")! }
-
 		static let starOpen = RSImage(symbol: "star")!
 		static let starClosed = RSImage(symbol: "star.fill")!
 		static let copy = RSImage(symbol: "document.on.document")
@@ -125,7 +116,6 @@ struct Assets {
 			}
 			return image.withRenderingMode(.alwaysTemplate)
 		}()
-		static let settingsCloudKitStats = RSImage(symbol: "icloud")!
 		static let settingsHelp = RSImage(symbol: "questionmark.circle")!
 		static let settingsForum = RSImage(symbol: "bubble.left.and.bubble.right")!
 		static let settingsThemesGallery = RSImage(symbol: "paintpalette")!
@@ -155,34 +145,15 @@ struct Assets {
 	}
 
 	@MainActor static func accountImage(_ accountType: AccountType) -> RSImage {
-		switch accountType {
-		case .onMyMac:
 #if os(macOS)
-			return Assets.Images.accountLocal
+		return Assets.Images.accountLocal
 #else // iOS
-			if UIDevice.current.userInterfaceIdiom == .pad {
-				return Assets.Images.accountLocalPadImage
-			} else {
-				return Assets.Images.accountLocalPhoneImage
-			}
-#endif
-		case .cloudKit:
-			return Assets.Images.accountCloudKit
-		case .bazQux:
-			return Assets.Images.accountBazQux
-		case .feedbin:
-			return Assets.Images.accountFeedbin
-		case .feedly:
-			return Assets.Images.accountFeedly
-		case .freshRSS:
-			return Assets.Images.accountFreshRSS
-		case .inoreader:
-			return Assets.Images.accountInoreader
-		case .newsBlur:
-			return Assets.Images.accountNewsBlur
-		case .theOldReader:
-			return Assets.Images.accountTheOldReader
+		if UIDevice.current.userInterfaceIdiom == .pad {
+			return Assets.Images.accountLocalPadImage
+		} else {
+			return Assets.Images.accountLocalPhoneImage
 		}
+#endif
 	}
 
 	@MainActor struct Colors {

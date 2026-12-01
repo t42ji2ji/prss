@@ -28,18 +28,17 @@ PRSS is a macOS-only fork of NetNewsWire (the iOS app, widgets, share and Safari
 - **RSParser**: Feed parsing (RSS, Atom, JSON Feed, RSS-in-JSON)
 - **RSWeb**: HTTP networking, downloading, caching, and web services
 - **RSDatabase**: SQLite database abstraction layer using FMDB
-- **Account**: Account management (Local, Feedbin, Feedly, NewsBlur, Reader API, CloudKit)
+- **Account**: Account management (the local On My Mac account only; no sync services)
 - **Articles**: Article and author data models
 - **ArticlesDatabase**: Article storage and search functionality
-- **SyncDatabase**: Cross-device synchronization state management
-- **Secrets**: Secure credential and API key management
+- **Secrets**: Generated API keys (`SecretKey`, Mercury article extractor)
 
 ### Platform-Specific Code
 - **Mac/**: macOS-specific UI (AppKit), preferences, main window management
 - **Shared/**: Business logic, article rendering, smart feeds (some files still carry dead `#if os(iOS)` branches)
 
 ### Key Architectural Patterns
-- **Account System**: Pluggable account delegates for different sync services
+- **Account System**: `Account` backed by `LocalAccountDelegate` (On My Mac)
 - **Feed Management**: Hierarchical folder/feed organization with OPML import/export
 - **Article Rendering**: Template-based HTML rendering with custom CSS themes
 - **Smart Feeds**: Virtual feeds (Today, All Unread, Starred) implemented as PseudoFeed protocol

@@ -116,7 +116,6 @@ extension SidebarViewController {
 						DispatchQueue.main.async {
 							feed.newArticleNotificationsEnabled.toggle()
 							NotificationCenter.default.post(Notification(name: .DidUpdateFeedPreferencesFromContextMenu))
-							NSApplication.shared.registerForRemoteNotifications()
 						}
 					} else {
 						self.showNotificationsNotEnabledAlert()

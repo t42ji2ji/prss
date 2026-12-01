@@ -17,7 +17,6 @@ import RSCore
 import RSCoreObjC
 import RSCoreResources
 import RSWeb
-import Secrets
 import Images
 import HTMLMetadata
 
@@ -42,12 +41,9 @@ let appName = "NetNewsWire"
 			if shuttingDown {
 				refreshTimer?.shuttingDown = shuttingDown
 				refreshTimer?.invalidate()
-				ArticleStatusSyncTimer.shared.stop()
 			}
 		}
 	}
-
-	private var isShutDownSyncDone = false
 
 	@IBOutlet var debugMenuItem: NSMenuItem!
 	@IBOutlet var useColumnLayoutMenuItem: NSMenuItem?
@@ -209,10 +205,6 @@ let appName = "NetNewsWire"
 		NetworkMonitor.shared.start()
 
 		refreshTimer = AccountRefreshTimer()
-		ArticleStatusSyncTimer.shared.start()
-
-		// Silent CloudKit pushes don’t need notification permission.
-		NSApplication.shared.registerForRemoteNotifications()
 
 		// Badging the Dock icon needs this permission — it’s not just for alerts.
 		UNUserNotificationCenter.current().requestAuthorization(options: [.badge, .sound, .alert]) { _, _ in }
@@ -223,11 +215,9 @@ let appName = "NetNewsWire"
 		// PRSS is a Debug build used every day, so it refreshes on launch like a release build.
 		if AppDefaults.suppressSyncOnLaunch {
 			refreshTimer!.update()
-			ArticleStatusSyncTimer.shared.update()
 		} else {
 			DispatchQueue.main.async {
 				self.refreshTimer!.timedRefresh(nil)
-				ArticleStatusSyncTimer.shared.timedRefresh(nil)
 			}
 		}
 
@@ -276,12 +266,6 @@ let appName = "NetNewsWire"
 		saveState()
 	}
 
-	func application(_ application: NSApplication, didReceiveRemoteNotification userInfo: [String: Any]) {
-		Task { @MainActor in
-			await AccountManager.shared.receiveRemoteNotification(userInfo: userInfo)
-		}
-	}
-
 	func application(_ sender: NSApplication, openFile filename: String) -> Bool {
 		guard filename.hasSuffix(ArticleTheme.nnwThemeSuffix) else {
 			return false
@@ -299,14 +283,6 @@ let appName = "NetNewsWire"
 		AccountManager.shared.saveAllIfNeeded()
 
 		ArticleThemeDownloader.shared.cleanUp()
-
-		Task { @MainActor in
-			await AccountManager.shared.sendArticleStatusAll()
-			isShutDownSyncDone = true
-		}
-
-		let timeout = Date().addingTimeInterval(2)
-		while !isShutDownSyncDone && RunLoop.current.run(mode: .default, before: timeout) && timeout > Date() { }
 	}
 
 	// MARK: - Notifications
@@ -345,8 +321,7 @@ let appName = "NetNewsWire"
 	}
 
 	@objc func willSleepNotification(_ note: Notification) {
-		// Pause feed refreshing while the Mac is asleep. Article status syncing is
-		// left running on purpose.
+		// Pause feed refreshing while the Mac is asleep.
 		Task { @MainActor in
 			refreshTimer?.suspend()
 		}
@@ -355,7 +330,6 @@ let appName = "NetNewsWire"
 	@objc func didWakeNotification(_ note: Notification) {
 		Task { @MainActor in
 			refreshTimer?.resume()
-			ArticleStatusSyncTimer.shared.fireOldTimer()
 		}
 	}
 
@@ -755,15 +729,6 @@ extension AppDelegate {
 		}
 		accountStatsWindowController?.showWindow(self)
 	}
-
-	@IBAction func showiCloudDriveMissingAlert(_ sender: Any?) {
-		// Manual testing for alert in AccountsAddCloudKitWindowController
-		// Check for:
-		// - Expected text
-		// - Button for opening Settings
-		// - Button works
-		mainWindowController?.presentError(AddCloudKitAccountError.iCloudDriveMissing)
-	}
 }
 
 @MainActor internal extension AppDelegate {
@@ -772,7 +737,6 @@ extension AppDelegate {
 		// It’s possible there’s a refresh timer set to go off in the past.
 		// In that case, refresh now and update the timer.
 		refreshTimer?.fireOldTimer()
-		ArticleStatusSyncTimer.shared.fireOldTimer()
 	}
 
 	func objectsForInspector() -> [Any]? {

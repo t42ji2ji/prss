@@ -14,16 +14,12 @@ let package = Package(
 		.package(path: "../ActivityLog"),
 		.package(path: "../Articles"),
 		.package(path: "../ArticlesDatabase"),
-		.package(path: "../CloudKitSync"),
 		.package(path: "../FeedFinder"),
-		.package(path: "../Secrets"),
 		.package(path: "../ErrorLog"),
-		.package(path: "../SyncDatabase"),
 		.package(path: "../RSWeb"),
 		.package(path: "../RSParser"),
 		.package(path: "../RSCore"),
-		.package(path: "../RSDatabase"),
-		.package(path: "../NewsBlur")
+		.package(path: "../RSDatabase")
 	],
 	targets: [
 		.target(
@@ -36,12 +32,8 @@ let package = Package(
 				"ActivityLog",
 				"Articles",
 				"ArticlesDatabase",
-				"CloudKitSync",
 				"ErrorLog",
-				"FeedFinder",
-				"Secrets",
-				"SyncDatabase",
-				"NewsBlur"
+				"FeedFinder"
 			],
 			swiftSettings: [
 				.enableUpcomingFeature("NonisolatedNonsendingByDefault"),
@@ -51,9 +43,6 @@ let package = Package(
 		.testTarget(
 			name: "AccountTests",
 			dependencies: ["Account"],
-			resources: [
-				.copy("JSON")
-			],
 			swiftSettings: [.swiftLanguageMode(.v6)]
 		)
 	]

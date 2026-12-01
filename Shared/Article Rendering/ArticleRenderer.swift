@@ -137,9 +137,6 @@ import Images
 			articleBody = ArticleRenderingSpecialCases.insertParagraphTagsIfNeeded(articleBody, feedURL: feedURL, homePageURL: homePageURL)
 			articleBody = ArticleRenderingSpecialCases.removeStrayLineBreaksIfNeeded(articleBody, feedURL: feedURL, homePageURL: homePageURL)
 			articleBody = ArticleRenderingSpecialCases.enlargeFlickrImagesIfNeeded(articleBody, feedURL: feedURL, attachmentURLs: article?.attachments?.map { $0.url } ?? [])
-			if article?.account?.type == .freshRSS {
-				articleBody = ArticleRenderingSpecialCases.desanitizeFreshRSSContent(articleBody)
-			}
 
 			if let articleBaseURL = article?.baseURL {
 				baseURL = ArticleRenderingSpecialCases.baseURLForRendering(articleBaseURL)

@@ -8,7 +8,6 @@
 
 import Foundation
 import RSWeb
-import Secrets
 
 @testable import Account
 
@@ -20,7 +19,7 @@ import Secrets
 	// created there can't be removed afterward.
 	private let accountsFolder = FileManager.default.temporaryDirectory.appendingPathComponent("NetNewsWireTestAccounts")
 
-	func createAccount(type: AccountType, username: String? = nil, password: String? = nil) -> Account {
+	func createAccount(type: AccountType) -> Account {
 
 		let accountID = UUID().uuidString
 		let accountFolder = accountsFolder.appendingPathComponent("\(type.rawValue)_\(accountID)")
@@ -38,11 +37,6 @@ import Secrets
 	}
 
 	func deleteAccount(_ account: Account) {
-
-		// Credentials live in the keychain, outside the account folder removed below.
-		for credentialsType in CredentialsType.allCases {
-			try? account.removeCredentials(type: credentialsType)
-		}
 
 		account.deleteSettings()
 

@@ -95,7 +95,6 @@ final class FeedInspectorViewController: NSViewController, Inspector {
 						if granted {
 							DispatchQueue.main.async {
 								self.feed?.newArticleNotificationsEnabled = (self.newArticleNotificationsEnabledCheckBox?.state ?? .off) == .on ? true : false
-								NSApplication.shared.registerForRemoteNotifications()
 							}
 						} else {
 							DispatchQueue.main.async {
@@ -187,9 +186,6 @@ private extension FeedInspectorViewController {
 			let authorizationStatus = settings.authorizationStatus
 			Task { @MainActor in
 				self.authorizationStatus = authorizationStatus
-				if self.authorizationStatus == .authorized {
-					NSApplication.shared.registerForRemoteNotifications()
-				}
 			}
 		}
 	}

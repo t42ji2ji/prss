@@ -10,31 +10,16 @@ import Foundation
 import RSCore
 import RSWeb
 import Articles
-import Secrets
 
 @MainActor protocol AccountDelegate: ProgressInfoReporter {
 
-	/// The account this delegate belongs to. Set by the account during its init,
-	/// before `accountDidInitialize()` is called. Held weakly to avoid a retain
-	/// cycle (the account owns its delegate strongly).
+	/// The account this delegate belongs to. Set by the account during its init.
+	/// Held weakly to avoid a retain cycle (the account owns its delegate strongly).
 	var account: Account? { get set }
 
 	var behaviors: AccountBehaviors { get }
 
-	var isOPMLImportInProgress: Bool { get }
-
-	var server: String? { get }
-	var credentials: Credentials? { get set }
-	var accountSettings: AccountSettings? { get set }
-
-	func receiveRemoteNotification(userInfo: [AnyHashable: Any]) async
-
 	func refreshAll() async throws
-	/// Returns `true` if any meaningful work was done (statuses sent or local
-	/// statuses changed); `false` if the round was a no-op.
-	func syncArticleStatus() async throws -> Bool
-	func sendArticleStatus() async throws
-	func refreshArticleStatus() async throws
 
 	func importOPML(opmlFile: URL) async throws
 
@@ -52,15 +37,6 @@ import Secrets
 	func restoreFolder(folder: Folder) async throws
 
 	func markArticles(articleIDs: Set<String>, statusKey: ArticleStatus.Key, flag: Bool) async throws
-
-	// Called at the end of account’s init method.
-	func accountDidInitialize()
-
-	func accountWillBeDeleted()
-
-	static func validateCredentials(credentials: Credentials, endpoint: URL?) async throws -> Credentials?
-
-	func vacuumDatabases() async
 
 	/// Suspend all network activity
 	func suspendNetwork()

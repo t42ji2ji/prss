@@ -9,7 +9,6 @@
 import AppKit
 import RSCore
 import RSWeb
-import UserNotifications
 import UniformTypeIdentifiers
 
 final class GeneralPreferencesViewController: NSViewController {
@@ -40,7 +39,6 @@ final class GeneralPreferencesViewController: NSViewController {
 	override func viewWillAppear() {
 		super.viewWillAppear()
 		updateUI()
-		updateNotificationSettings()
 	}
 
 	// MARK: - Notifications
@@ -151,16 +149,6 @@ private extension GeneralPreferencesViewController {
 		}
 
 		defaultBrowserPopup.selectItem(at: defaultBrowserPopup.indexOfItem(withRepresentedObject: AppDefaults.defaultBrowserID))
-	}
-
-	func updateNotificationSettings() {
-		UNUserNotificationCenter.current().getNotificationSettings { (settings) in
-			if settings.authorizationStatus == .authorized {
-				DispatchQueue.main.async {
-					NSApplication.shared.registerForRemoteNotifications()
-				}
-			}
-		}
 	}
 
 	@objc var openFeedsInDefaultNewsReader: Bool {

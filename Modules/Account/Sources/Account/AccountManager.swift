@@ -36,22 +36,6 @@ import ActivityLog
 
 	public var isSuspended = false
 
-	nonisolated static let syncArticleContentForUnreadArticlesKey = "iCloudSyncArticleContentForUnreadArticles"
-
-	public var syncArticleContentForUnreadArticles: Bool {
-		get {
-			assert(Thread.isMainThread)
-			return UserDefaults.standard.bool(forKey: Self.syncArticleContentForUnreadArticlesKey)
-		}
-		set {
-			assert(Thread.isMainThread)
-			UserDefaults.standard.set(newValue, forKey: Self.syncArticleContentForUnreadArticlesKey)
-			if Platform.deviceHasiCloudAccount {
-				NSUbiquitousKeyValueStore.default.set(newValue, forKey: Self.syncArticleContentForUnreadArticlesKey)
-			}
-		}
-	}
-
 	private static let logger = Logger(subsystem: Logger.nnwSubsystem, category: "AccountManager")
 
 	public var areUnreadCountsInitialized: Bool {
@@ -77,14 +61,6 @@ import ActivityLog
 
 	public var sortedAccounts: [Account] {
 		sortByName(accounts)
-	}
-
-	public var iCloudAccount: Account? {
-		accounts.first(where: { $0.type == .cloudKit })
-	}
-
-	public var hasiCloudAccount: Bool {
-		iCloudAccount != nil
 	}
 
 	public var activeAccounts: [Account] {
@@ -157,14 +133,6 @@ import ActivityLog
         accountsDictionary[defaultAccount.accountID] = defaultAccount
 
 		readAccountsFromDisk()
-
-		NotificationCenter.default.addObserver(self, selector: #selector(handleUbiquitousKeyValueStoreDidChangeExternally(_:)), name: NSUbiquitousKeyValueStore.didChangeExternallyNotification, object: NSUbiquitousKeyValueStore.default)
-		if Platform.deviceHasiCloudAccount {
-			NSUbiquitousKeyValueStore.default.synchronize()
-		}
-
-		migrateSyncArticleContentForUnreadArticlesSetting(hasiCloudAccount: hasiCloudAccount)
-		seedSyncArticleContentForUnreadArticlesInUbiquitousKeyValueStore()
 	}
 
 	public func start() {
@@ -187,13 +155,7 @@ import ActivityLog
 	// MARK: - API
 
 	public func createAccount(type: AccountType) -> Account {
-		if type == .cloudKit {
-			if let existingiCloudAccount = iCloudAccount {
-				return existingiCloudAccount
-			}
-		}
-
-		let accountID = type == .cloudKit ? "iCloud" : UUID().uuidString
+		let accountID = UUID().uuidString
 		let accountFolder = (accountsFolder as NSString).appendingPathComponent("\(type.rawValue)_\(accountID)")
 
 		do {
@@ -218,7 +180,6 @@ import ActivityLog
 			return
 		}
 
-		account.prepareForDeletion()
 		account.deleteSettings()
 
 		accountsDictionary.removeValue(forKey: account.accountID)
@@ -237,22 +198,6 @@ import ActivityLog
 		var userInfo = [String: Any]()
 		userInfo[Account.UserInfoKey.account] = account
 		NotificationCenter.default.post(name: .UserDidDeleteAccount, object: self, userInfo: userInfo)
-	}
-
-	public func duplicateServiceAccount(type: AccountType, username: String?, endpoint: URL? = nil) -> Bool {
-		guard type != .onMyMac else {
-			return false
-		}
-		for account in accounts {
-			if account.type == type && username == account.username {
-				// Self-hosted services can have the same username on different servers.
-				if let endpoint, let existingEndpoint = account.endpointURL, endpoint != existingEndpoint {
-					continue
-				}
-				return true
-			}
-		}
-		return false
 	}
 
 	public func existingAccount(accountID: String) -> Account? {
@@ -304,12 +249,6 @@ import ActivityLog
 		}
 	}
 
-	public func receiveRemoteNotification(userInfo: [AnyHashable: Any]) async {
-		for account in activeAccounts {
-			await account.receiveRemoteNotification(userInfo: userInfo)
-		}
-	}
-
 	public typealias ErrorHandlerCallback = @Sendable (Error) -> Void
 
 	public func refreshAllWithoutWaiting(errorHandler: ErrorHandlerCallback? = nil) {
@@ -345,43 +284,6 @@ import ActivityLog
 		}
 
 		return true
-	}
-
-	public func sendArticleStatusAll() async {
-		await withTaskGroup(of: Void.self, isolation: MainActor.shared) { group in
-			for account in activeAccounts {
-				group.addTask {
-					try? await account.sendArticleStatus()
-				}
-			}
-		}
-	}
-
-	public func syncArticleStatusAllWithoutWaiting() {
-		Task {
-			await syncArticleStatusAll()
-		}
-	}
-
-	/// Returns `true` if any account reported meaningful work this round;
-	/// `false` only if every account was idle.
-	@discardableResult
-	public func syncArticleStatusAll() async -> Bool {
-		await withTaskGroup(of: Bool.self, isolation: MainActor.shared) { group in
-			for account in activeAccounts {
-				group.addTask {
-					(try? await account.syncArticleStatus()) ?? false
-				}
-			}
-
-			var anyWork = false
-			for await didWork in group {
-				if didWork {
-					anyWork = true
-				}
-			}
-			return anyWork
-		}
 	}
 
 	public func saveAll() {
@@ -551,76 +453,6 @@ import ActivityLog
 
 private extension AccountManager {
 
-	@objc nonisolated func handleUbiquitousKeyValueStoreDidChangeExternally(_ note: Notification) {
-		guard !Platform.isRunningUnitTests else {
-			return
-		}
-
-		// Extract only Sendable primitives before hopping to the MainActor.
-		let changeReason = note.userInfo?[NSUbiquitousKeyValueStoreChangeReasonKey] as? Int
-		let changedKeys = note.userInfo?[NSUbiquitousKeyValueStoreChangedKeysKey] as? [String]
-
-		Task { @MainActor in
-			assert(Thread.isMainThread)
-			guard let changeReason, changeReason == NSUbiquitousKeyValueStoreServerChange || changeReason == NSUbiquitousKeyValueStoreInitialSyncChange else {
-				return
-			}
-
-			guard let changedKeys, changedKeys.contains(Self.syncArticleContentForUnreadArticlesKey) else {
-				return
-			}
-
-			// Only apply if the store actually has a value for the key.
-			guard NSUbiquitousKeyValueStore.default.object(forKey: Self.syncArticleContentForUnreadArticlesKey) != nil else {
-				return
-			}
-
-			let newValue = NSUbiquitousKeyValueStore.default.bool(forKey: Self.syncArticleContentForUnreadArticlesKey)
-			UserDefaults.standard.set(newValue, forKey: Self.syncArticleContentForUnreadArticlesKey)
-		}
-	}
-
-	func migrateSyncArticleContentForUnreadArticlesSetting(hasiCloudAccount: Bool) {
-		assert(Thread.isMainThread)
-		// syncArticleContentForUnreadArticles should be set to false unless
-		// the user already has an iCloud account.
-		guard UserDefaults.standard.object(forKey: Self.syncArticleContentForUnreadArticlesKey) == nil else {
-			return
-		}
-
-		guard !Platform.isRunningUnitTests else {
-			return
-		}
-
-		guard Platform.deviceHasiCloudAccount else {
-			syncArticleContentForUnreadArticles = false
-			return
-		}
-
-		// Check if another device already set a value via iCloud key-value store.
-		if NSUbiquitousKeyValueStore.default.object(forKey: Self.syncArticleContentForUnreadArticlesKey) != nil {
-			let iCloudValue = NSUbiquitousKeyValueStore.default.bool(forKey: Self.syncArticleContentForUnreadArticlesKey)
-			UserDefaults.standard.set(iCloudValue, forKey: Self.syncArticleContentForUnreadArticlesKey)
-			return
-		}
-
-		syncArticleContentForUnreadArticles = hasiCloudAccount
-	}
-
-	func seedSyncArticleContentForUnreadArticlesInUbiquitousKeyValueStore() {
-		assert(Thread.isMainThread)
-		guard !Platform.isRunningUnitTests else {
-			return
-		}
-		guard Platform.deviceHasiCloudAccount else {
-			return
-		}
-		guard NSUbiquitousKeyValueStore.default.object(forKey: Self.syncArticleContentForUnreadArticlesKey) == nil else {
-			return
-		}
-		NSUbiquitousKeyValueStore.default.set(syncArticleContentForUnreadArticles, forKey: Self.syncArticleContentForUnreadArticlesKey)
-	}
-
 	func updateUnreadCount() {
 		unreadCount = calculateUnreadCount(activeAccounts)
 	}
@@ -656,15 +488,9 @@ private extension AccountManager {
 				continue
 			}
 			if let oneAccount = loadAccount(oneFilename) {
-				if !duplicateServiceAccount(oneAccount) {
-					accountsDictionary[oneAccount.accountID] = oneAccount
-				}
+				accountsDictionary[oneAccount.accountID] = oneAccount
 			}
 		}
-	}
-
-	func duplicateServiceAccount(_ account: Account) -> Bool {
-		duplicateServiceAccount(type: account.type, username: account.username, endpoint: account.endpointURL)
 	}
 
 	func sortByName(_ accounts: [Account]) -> [Account] {

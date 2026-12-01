@@ -13,13 +13,11 @@ import Articles
 import ArticlesDatabase
 import FeedFinder
 import RSWeb
-import Secrets
 
 @MainActor final class LocalAccountDelegate: AccountDelegate {
 	weak var account: Account?
 
 	let behaviors: AccountBehaviors = []
-	let isOPMLImportInProgress = false
 
 	var progressInfo = ProgressInfo() {
 		didSet {
@@ -29,19 +27,12 @@ import Secrets
 		}
 	}
 
-	let server: String? = nil
-	var credentials: Credentials?
-	var accountSettings: AccountSettings?
-
 	private lazy var refresher: LocalAccountRefresher = {
 		let refresher = LocalAccountRefresher()
 		refresher.delegate = self
 		NotificationCenter.default.addObserver(self, selector: #selector(progressInfoDidChange(_:)), name: .progressInfoDidChange, object: refresher)
 		return refresher
 	}()
-
-	func receiveRemoteNotification(userInfo: [AnyHashable: Any]) async {
-	}
 
 	@MainActor func refreshAll() async throws {
 		guard let account else {
@@ -55,16 +46,6 @@ import Secrets
 		refresher.accountID = account.accountID
 		await refresher.refreshFeeds(feeds)
 		account.lastRefreshCompletedDate = Date()
-	}
-
-	@MainActor func syncArticleStatus() async throws -> Bool {
-		false
-	}
-
-	@MainActor func sendArticleStatus() async throws {
-	}
-
-	@MainActor func refreshArticleStatus() async throws {
 	}
 
 	@MainActor func importOPML(opmlFile: URL) async throws {
@@ -145,19 +126,6 @@ import Secrets
 
 	@MainActor func markArticles(articleIDs: Set<String>, statusKey: ArticleStatus.Key, flag: Bool) async throws {
 		_ = await account?.updateStatusesAsync(articleIDs: articleIDs, statusKey: statusKey, flag: flag)
-	}
-
-	func accountDidInitialize() {
-	}
-
-	func accountWillBeDeleted() {
-	}
-
-	static func validateCredentials(credentials: Credentials, endpoint: URL?) async throws -> Credentials? {
-		nil
-	}
-
-	func vacuumDatabases() async {
 	}
 
 	// MARK: Suspend and Resume (for iOS)

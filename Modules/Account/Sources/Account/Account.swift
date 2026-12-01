@@ -17,7 +17,6 @@ import RSParser
 import RSDatabase
 import ArticlesDatabase
 import RSWeb
-import Secrets
 import ErrorLog
 import ActivityLog
 import os
@@ -32,49 +31,14 @@ public extension Notification.Name {
 	static let AccountDidDownloadArticles = Notification.Name(rawValue: "AccountDidDownloadArticles")
 	static let AccountStateDidChange = Notification.Name(rawValue: "AccountStateDidChange")
 	static let StatusesDidChange = Notification.Name(rawValue: "StatusesDidChange")
-	/// Posted when a delegate enqueues one or more status changes for upstream send.
-	/// Distinct from `StatusesDidChange`, which also fires for remote-sourced changes.
-	static let AccountDidQueueArticleStatuses = Notification.Name(rawValue: "AccountDidQueueArticleStatuses")
 }
 
 nonisolated public enum AccountType: Int, Codable, Sendable {
 	// Raw values should not change since they’re stored on disk.
 	case onMyMac = 1
-	case cloudKit = 2
-	case feedly = 16
-	case feedbin = 17
-	case newsBlur = 19
-	case freshRSS = 20
-	case inoreader = 21
-	case bazQux = 22
-	case theOldReader = 23
-
-	public var isDeveloperRestricted: Bool {
-		return self == .cloudKit || self == .feedbin || self == .feedly || self == .inoreader
-	}
 
 	public var displayName: String {
-		switch self {
-		case .onMyMac:
-			return NSLocalizedString("account.name.on-my-device", tableName: "DefaultAccountNames", comment: "Device specific default account name, e.g: On My iPhone")
-		// These proper names don’t have a translation.
-		case .cloudKit:
-			return "iCloud"
-		case .feedly:
-			return "Feedly"
-		case .feedbin:
-			return "Feedbin"
-		case .newsBlur:
-			return "NewsBlur"
-		case .freshRSS:
-			return "FreshRSS"
-		case .inoreader:
-			return NSLocalizedString("Inoreader", comment: "Account name")
-		case .bazQux:
-			return NSLocalizedString("BazQux", comment: "Account name")
-		case .theOldReader:
-			return NSLocalizedString("The Old Reader", comment: "Account name")
-		}
+		NSLocalizedString("account.name.on-my-device", tableName: "DefaultAccountNames", comment: "Device specific default account name, e.g: On My iPhone")
 	}
 }
 
@@ -197,17 +161,6 @@ public enum FetchType {
 		Set(flattenedFeeds().map({ $0.url }))
 	}
 
-	var username: String? {
-		get {
-			settings.username
-		}
-		set {
-			if newValue != settings.username {
-				settings.username = newValue
-			}
-		}
-	}
-
 	public var lastArticleFetchStartTime: Date? {
 		get {
 			settings.lastArticleFetchStartTime
@@ -223,17 +176,6 @@ public enum FetchType {
 		}
 		set {
 			settings.lastRefreshCompletedDate = newValue
-		}
-	}
-
-	public var endpointURL: URL? {
-		get {
-			settings.endpointURL
-		}
-		set {
-			if newValue != settings.endpointURL {
-				settings.endpointURL = newValue
-			}
 		}
 	}
 
@@ -294,34 +236,13 @@ public enum FetchType {
 	}
 
 	init(dataFolder: String, type: AccountType, accountID: String) {
-		switch type {
-		case .onMyMac:
-			self.delegate = LocalAccountDelegate()
-		case .cloudKit:
-			self.delegate = CloudKitAccountDelegate(dataFolder: dataFolder)
-		case .feedbin:
-			self.delegate = FeedbinAccountDelegate(dataFolder: dataFolder)
-		case .feedly:
-			self.delegate = FeedlyAccountDelegate(dataFolder: dataFolder, api: FeedlyAccountDelegate.environment)
-		case .newsBlur:
-			self.delegate = NewsBlurAccountDelegate(dataFolder: dataFolder)
-		case .freshRSS:
-			self.delegate = ReaderAPIAccountDelegate(dataFolder: dataFolder, variant: .freshRSS)
-		case .inoreader:
-			self.delegate = ReaderAPIAccountDelegate(dataFolder: dataFolder, variant: .inoreader)
-		case .bazQux:
-			self.delegate = ReaderAPIAccountDelegate(dataFolder: dataFolder, variant: .bazQux)
-		case .theOldReader:
-			self.delegate = ReaderAPIAccountDelegate(dataFolder: dataFolder, variant: .theOldReader)
-		}
-
+		self.delegate = LocalAccountDelegate()
 		self.accountID = accountID
 		self.type = type
 		self.dataFolder = dataFolder
 
 		let databaseFilePath = (dataFolder as NSString).appendingPathComponent("DB.sqlite3")
-		let retentionStyle: ArticlesDatabase.RetentionStyle = (type == .onMyMac || type == .cloudKit) ? .feedBased : .syncSystem
-		self.database = ArticlesDatabase(databaseFilePath: databaseFilePath, accountID: accountID, retentionStyle: retentionStyle)
+		self.database = ArticlesDatabase(databaseFilePath: databaseFilePath, accountID: accountID, retentionStyle: .feedBased)
 
 		defaultName = type.displayName
 
@@ -336,8 +257,6 @@ public enum FetchType {
 		NotificationCenter.default.addObserver(self, selector: #selector(displayNameDidChange(_:)), name: .DisplayNameDidChange, object: nil)
 		NotificationCenter.default.addObserver(self, selector: #selector(childrenDidChange(_:)), name: .ChildrenDidChange, object: nil)
 
-		delegate.accountSettings = settings
-
 		FeedSettingsImporter.importIfNeeded(dataFolder: dataFolder, database: feedSettingsDatabase)
 		populateFeedSettingsCache()
 
@@ -350,121 +269,9 @@ public enum FetchType {
 		}
 
 		delegate.account = self
-		delegate.accountDidInitialize()
-	}
-
-	// MARK: - Credentials
-
-	public func storeCredentials(_ credentials: Credentials) throws {
-		username = credentials.username
-		guard let server = delegate.server else {
-			assertionFailure()
-			return
-		}
-		do {
-			try CredentialsManager.storeCredentials(credentials, server: server)
-		} catch {
-			Self.logger.error("Account: storeCredentials: failed to store credentials: \(error.localizedDescription, privacy: .public)")
-			postSyncError(error, operation: "Storing credentials")
-			throw error
-		}
-		delegate.credentials = credentials
-	}
-
-	public func retrieveCredentials(type: CredentialsType) throws -> Credentials? {
-		guard let username = self.username else {
-			Self.logger.error("Account: retrieveCredentials: username is nil for \(type.rawValue, privacy: .public)")
-			return nil
-		}
-		guard let server = delegate.server else {
-			Self.logger.error("Account: retrieveCredentials: delegate.server is nil for \(type.rawValue, privacy: .public)")
-			return nil
-		}
-		do {
-			return try CredentialsManager.retrieveCredentials(type: type, server: server, username: username)
-		} catch {
-			Self.logger.error("Account: retrieveCredentials: failed to retrieve \(type.rawValue, privacy: .public) credentials: \(error.localizedDescription, privacy: .public)")
-			postSyncError(error, operation: "Retrieving credentials")
-			throw error
-		}
-	}
-
-	public func removeCredentials(type: CredentialsType) throws {
-		guard let username = self.username, let server = delegate.server else {
-			return
-		}
-		do {
-			try CredentialsManager.removeCredentials(type: type, server: server, username: username)
-		} catch {
-			Self.logger.error("Account: removeCredentials: failed to remove credentials: \(error.localizedDescription, privacy: .public)")
-			postSyncError(error, operation: "Removing credentials")
-			throw error
-		}
-	}
-
-	public static func validateCredentials(type: AccountType, credentials: Credentials, endpoint: URL? = nil) async throws -> Credentials? {
-		try await ActivityLog.shared.logActivity(owner: .app, kind: .validateCredentials, detail: type.displayName, successMessage: { $0 == nil ? "Invalid credentials" : "Credentials valid" }, {
-			switch type {
-			case .feedbin:
-				return try await FeedbinAccountDelegate.validateCredentials(credentials: credentials, endpoint: endpoint)
-			case .newsBlur:
-				return try await NewsBlurAccountDelegate.validateCredentials(credentials: credentials, endpoint: endpoint)
-			case .freshRSS, .inoreader, .bazQux, .theOldReader:
-				return try await ReaderAPIAccountDelegate.validateCredentials(credentials: credentials, endpoint: endpoint)
-			default:
-				return nil
-			}
-		})
-	}
-
-	nonisolated internal static func oauthAuthorizationClient(for type: AccountType) -> OAuthAuthorizationClient {
-		switch type {
-		case .feedly:
-			return FeedlyAccountDelegate.environment.oauthAuthorizationClient
-		default:
-			fatalError("\(type) is not a client for OAuth authorization code granting.")
-		}
-	}
-
-	public static func oauthAuthorizationCodeGrantRequest(for type: AccountType, state: String) -> URLRequest {
-		let grantingType: OAuthAuthorizationGranting.Type
-		switch type {
-		case .feedly:
-			grantingType = FeedlyAccountDelegate.self
-		default:
-			fatalError("\(type) does not support OAuth authorization code granting.")
-		}
-
-		return grantingType.oauthAuthorizationCodeGrantRequest(state: state)
-	}
-
-	public static func requestOAuthAccessToken(with response: OAuthAuthorizationResponse,
-	                                           client: OAuthAuthorizationClient,
-	                                           accountType: AccountType) async throws -> OAuthAuthorizationGrant {
-		let grantingType: OAuthAuthorizationGranting.Type
-
-		switch accountType {
-		case .feedly:
-			grantingType = FeedlyAccountDelegate.self
-		default:
-			fatalError("\(accountType) does not support OAuth authorization code granting.")
-		}
-
-		return try await grantingType.requestOAuthAccessToken(with: response)
-	}
-
-	public func receiveRemoteNotification(userInfo: [AnyHashable: Any]) async {
-		await delegate.receiveRemoteNotification(userInfo: userInfo)
 	}
 
 	// MARK: - Refreshing
-
-	/// Start a refresh session without waiting or catching errors.
-	public func triggerRefreshAll() {
-		Task {
-			try? await refreshAll()
-		}
-	}
 
 	public func refreshAll() async throws {
 		try await delegate.refreshAll()
@@ -495,31 +302,9 @@ public enum FetchType {
 		try ActivityLog.shared.logActivity(owner: activityOwner, kind: kind, detail: detail, successMessage: successMessage, durationIsSignificant: durationIsSignificant, work)
 	}
 
-	/// Fetches one page or chunk of a paginated refresh as its own numbered, timed
-	/// sub-activity of `kind`, reporting the page's item count.
-	func logRefreshPage<T>(kind: ActivityKind, message: @escaping (T) -> String, _ fetch: () async throws -> T) async throws -> T {
-		try await logActivity(kind: kind, detail: ActivityLog.shared.nextTaskNumberString(), successMessage: message, fetch)
-	}
-
-	// MARK: - Syncing Article Status
-
-	public func sendArticleStatus() async throws {
-		try await delegate.sendArticleStatus()
-	}
-
-	@discardableResult
-	public func syncArticleStatus() async throws -> Bool {
-		try await delegate.syncArticleStatus()
-	}
-
 	// MARK: - OPML
 
 	public func importOPML(_ opmlFile: URL, completion: @escaping (Result<Void, Error>) -> Void) {
-		guard !delegate.isOPMLImportInProgress else {
-			completion(.failure(AccountError.opmlImportInProgress))
-			return
-		}
-
 		Task { @MainActor in
 			do {
 				try await delegate.importOPML(opmlFile: opmlFile)
@@ -561,10 +346,6 @@ public enum FetchType {
 		opmlFile.saveToDiskIfNeeded()
 	}
 
-	public func prepareForDeletion() {
-		delegate.accountWillBeDeleted()
-	}
-
 	func deleteSettings() {
 		settings.deleteSettings()
 	}
@@ -595,13 +376,6 @@ public enum FetchType {
 
 	public func markArticles(articleIDs: Set<String>, statusKey: ArticleStatus.Key, flag: Bool) async throws {
 		try await delegate.markArticles(articleIDs: articleIDs, statusKey: statusKey, flag: flag)
-	}
-
-	func existingContainer(withExternalID externalID: String) -> Container? {
-		guard self.externalID != externalID else {
-			return self
-		}
-		return existingFolder(withExternalID: externalID)
 	}
 
 	public func existingContainers(withFeed feed: Feed) -> [Container] {
@@ -716,13 +490,6 @@ public enum FetchType {
 		feed.name = name
 		feed.homePageURL = homePageURL
 		return feed
-	}
-
-	func clearFeedSettings(_ feed: Feed) {
-		// Call before permanently removing a feed so the next feed created at this URL
-		// doesn’t inherit a stale feedID/externalID from the cache or database.
-		feedSettingsCache[feed.url] = nil
-		feedSettingsDatabase.deleteSettings(for: feed.url)
 	}
 
 	public func removeFeed(_ feed: Feed, from container: Container, completion: @escaping (Result<Void, Error>) -> Void) {
@@ -884,19 +651,6 @@ public enum FetchType {
 		await database.fetchStarredArticlesCountAsync(feedIDs: flattenedFeedsIDs)
 	}
 
-	public func fetchUnreadArticleIDsAsync() async -> Set<String> {
-		await database.fetchUnreadArticleIDsAsync()
-	}
-
-	public func fetchStarredArticleIDsAsync() async -> Set<String> {
-		await database.fetchStarredArticleIDsAsync()
-	}
-
-	/// Fetch articleIDs for articles that we should have, but don’t. These articles are either (starred) or (newer than the article cutoff date).
-	public func fetchArticleIDsForStatusesWithoutArticlesNewerThanCutoffDateAsync() async -> Set<String> {
-		await database.fetchArticleIDsForStatusesWithoutArticlesNewerThanCutoffDateAsync()
-	}
-
 	// MARK: - Unread Counts
 	public func unreadCount(for feed: Feed) -> Int {
 		unreadCounts[feed.feedID] ?? 0
@@ -919,8 +673,6 @@ public enum FetchType {
 	@discardableResult
 	func updateAsync(feed: Feed, parsedFeed: ParsedFeed) async -> ArticleChanges {
 		precondition(Thread.isMainThread)
-		precondition(type == .onMyMac || type == .cloudKit)
-
 		feed.takeSettings(from: parsedFeed)
 		let parsedItems = parsedFeed.items
 		guard !parsedItems.isEmpty else {
@@ -931,27 +683,11 @@ public enum FetchType {
 	}
 
 	func updateAsync(feedID: String, parsedItems: Set<ParsedItem>, deleteOlder: Bool = true) async -> ArticleChanges {
-		// Used only by an On My Mac or iCloud account.
 		precondition(Thread.isMainThread)
-		precondition(type == .onMyMac || type == .cloudKit)
 
 		let articleChanges = await database.updateAsync(parsedItems: parsedItems, feedID: feedID, deleteOlder: deleteOlder)
 		sendNotificationAbout(articleChanges)
 		return articleChanges
-	}
-
-	@discardableResult
-	func updateAsync(feedIDsAndItems: [String: Set<ParsedItem>], defaultRead: Bool) async -> ArticleChanges {
-		// Used only by syncing systems.
-		precondition(Thread.isMainThread)
-		precondition(type != .onMyMac && type != .cloudKit)
-		guard !feedIDsAndItems.isEmpty else {
-			return ArticleChanges()
-		}
-
-		let newAndUpdatedArticles = await database.updateAsync(feedIDsAndItems: feedIDsAndItems, defaultRead: defaultRead)
-		sendNotificationAbout(newAndUpdatedArticles)
-		return newAndUpdatedArticles
 	}
 
 	/// Mark statuses for articleIDs. Returns the articleIDs whose status actually changed.
@@ -971,72 +707,6 @@ public enum FetchType {
 	}
 
 	// MARK: - Article Statuses
-
-	/// Make sure statuses exist. Any existing statuses won’t be touched.
-	/// All created statuses will be marked as read and not starred.
-	/// Sends a .StatusesDidChange notification.
-	func createStatusesIfNeededAsync(articleIDs: Set<String>) async {
-		guard !articleIDs.isEmpty else {
-			return
-		}
-		await database.createStatusesIfNeededAsync(articleIDs: articleIDs)
-		noteStatusesForArticleIDsDidChange(articleIDs)
-	}
-
-	/// Mark articleIDs statuses based on statusKey and flag.
-	///
-	/// Will create statuses in the database and in memory as needed. Sends a .StatusesDidChange notification.
-	/// Returns a set of new article statuses.
-	func markAndFetchNewAsync(articleIDs: Set<String>, statusKey: ArticleStatus.Key, flag: Bool) async -> Set<String> {
-		guard !articleIDs.isEmpty else {
-			return Set<String>()
-		}
-
-		let newArticleStatusIDs = await database.markAndFetchNewAsync(articleIDs: articleIDs, statusKey: statusKey, flag: flag)
-		noteStatusesForArticleIDsDidChange(articleIDs: articleIDs, statusKey: statusKey, flag: flag)
-		return newArticleStatusIDs
-	}
-
-	/// Mark articleIDs as read.
-	///
-	/// - Returns: Set of new article statuses.
-	/// Will create statuses in the database and in memory as needed. Sends a .StatusesDidChange notification.
-	@discardableResult
-	func markAsReadAsync(articleIDs: Set<String>) async -> Set<String> {
-		await markAndFetchNewAsync(articleIDs: articleIDs, statusKey: .read, flag: true)
-	}
-
-	/// Mark articleIDs as unread.
-	/// - Returns: Set of new article statuses.
-	/// Will create statuses in the database and in memory as needed. Sends a .StatusesDidChange notification.
-	@discardableResult
-	func markAsUnreadAsync(articleIDs: Set<String>) async -> Set<String> {
-		await markAndFetchNewAsync(articleIDs: articleIDs, statusKey: .read, flag: false)
-	}
-
-	/// Mark articleIDs as starred.
-	/// - Returns: Set of new article statuses.
-	/// Will create statuses in the database and in memory as needed. Sends a .StatusesDidChange notification.
-	@discardableResult
-	func markAsStarredAsync(articleIDs: Set<String>) async -> Set<String> {
-		await markAndFetchNewAsync(articleIDs: articleIDs, statusKey: .starred, flag: true)
-	}
-
-	/// Mark articleIDs as unstarred.
-	/// - Returns: Set of new article statuses.
-	/// Will create statuses in the database and in memory as needed. Sends a .StatusesDidChange notification.
-	@discardableResult
-	func markAsUnstarredAsync(articleIDs: Set<String>) async -> Set<String> {
-		await markAndFetchNewAsync(articleIDs: articleIDs, statusKey: .starred, flag: false)
-	}
-
-	// Delete the articles associated with the given set of articleIDs
-	func delete(articleIDs: Set<String>) async {
-		guard !articleIDs.isEmpty else {
-			return
-		}
-		await database.deleteAsync(articleIDs: articleIDs)
-	}
 
 	/// Empty caches that can reasonably be emptied. Call when the app goes in the background, for instance.
 	func emptyCaches() {
@@ -1059,19 +729,6 @@ public enum FetchType {
 		postChildrenDidChangeNotification()
 	}
 
-	public func removeAllInstancesOfFeedFromTreeAtAllLevels(_ feed: Feed) {
-		topLevelFeeds.remove(feed)
-
-		if let folders {
-			for folder in folders {
-				folder.removeFeedFromTreeAtTopLevel(feed)
-			}
-		}
-
-		structureDidChange()
-		postChildrenDidChangeNotification()
-	}
-
 	public func removeFeedsFromTreeAtTopLevel(_ feeds: Set<Feed>) {
 		guard !feeds.isEmpty else {
 			return
@@ -1085,12 +742,6 @@ public enum FetchType {
 		topLevelFeeds.insert(feed)
 		structureDidChange()
 		postChildrenDidChangeNotification()
-	}
-
-	func addFeedIfNotInAnyFolder(_ feed: Feed) {
-		if !flattenedFeeds().contains(feed) {
-			addFeedToTreeAtTopLevel(feed)
-		}
 	}
 
 	/// Remove the folder from this account. Does not call delegate.
@@ -1115,21 +766,6 @@ public enum FetchType {
 		await logActivity(kind: .vacuumDatabase, detail: AppConfig.relativeDataPath(feedSettingsDatabase.databasePath)) {
 			await feedSettingsDatabase.vacuum()
 		}
-		await delegate.vacuumDatabases()
-	}
-
-	public func fetchCloudKitStats(progress: @escaping CloudKitStatsProgressHandler) async throws -> CloudKitStats {
-		guard type == .cloudKit, let cloudKitDelegate = delegate as? CloudKitAccountDelegate else {
-			throw AccountError.invalidParameter
-		}
-		return try await cloudKitDelegate.fetchCloudKitStats(progress: progress)
-	}
-
-	public func cleanUpCloudKit(progress: @escaping @MainActor @Sendable (CloudKitCleanUpProgress) -> Void) async throws {
-		guard type == .cloudKit, let cloudKitDelegate = delegate as? CloudKitAccountDelegate else {
-			throw AccountError.invalidParameter
-		}
-		try await cloudKitDelegate.cleanUpCloudKit(progress: progress)
 	}
 
 	public func debugDropConditionalGetInfo() {
@@ -1200,17 +836,6 @@ public enum FetchType {
 
 	public static func ==(lhs: Account, rhs: Account) -> Bool {
 		return lhs === rhs
-	}
-}
-
-// MARK: - Error Log
-
-extension Account {
-
-	/// Posts a notification that adds an entry to the Error Log.
-	func postSyncError(_ error: Error, operation: String, fileName: String = #fileID, functionName: String = #function, lineNumber: Int = #line) {
-		let errorLogUserInfo = ErrorLogUserInfoKey.userInfo(sourceName: nameForDisplay, sourceID: type.rawValue, operation: operation, errorMessage: AccountError.detailedErrorMessage(error), fileName: fileName, functionName: functionName, lineNumber: lineNumber)
-		NotificationCenter.default.post(name: .appDidEncounterError, object: self, userInfo: errorLogUserInfo)
 	}
 }
 
@@ -1516,11 +1141,6 @@ private extension Account {
 	func noteStatusesForArticleIDsDidChange(articleIDs: Set<String>, statusKey: ArticleStatus.Key, flag: Bool) {
 		_fetchAllUnreadCounts()
 		NotificationCenter.default.post(name: .StatusesDidChange, object: self, userInfo: [UserInfoKey.articleIDs: articleIDs, UserInfoKey.statusKey: statusKey, UserInfoKey.statusFlag: flag])
-	}
-
-	func noteStatusesForArticleIDsDidChange(_ articleIDs: Set<String>) {
-		_fetchAllUnreadCounts()
-		NotificationCenter.default.post(name: .StatusesDidChange, object: self, userInfo: [UserInfoKey.articleIDs: articleIDs])
 	}
 
 	func sendNotificationAbout(_ articleChanges: ArticleChanges) {

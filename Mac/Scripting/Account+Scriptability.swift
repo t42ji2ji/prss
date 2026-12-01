@@ -210,27 +210,6 @@ import RSCore
 
 	@objc(accountType)
 	var accountType: OSType {
-		var osType: String = ""
-		switch account.type {
-		case .onMyMac:
-			osType = "Locl"
-		case .cloudKit:
-			osType = "Clkt"
-		case .feedly:
-			osType = "Fdly"
-		case .feedbin:
-			osType = "Fdbn"
-		case .newsBlur:
-			osType = "NBlr"
-		case .freshRSS:
-			osType = "Frsh"
-		case .inoreader:
-			osType = "Inrd"
-		case .bazQux:
-			osType = "Bzqx"
-		case .theOldReader:
-			osType = "Tord"
-		}
-		return osType.fourCharCode
+		"Locl".fourCharCode
 	}
 }

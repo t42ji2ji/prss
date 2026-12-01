@@ -15,26 +15,18 @@ struct AddAccountHelpView: View {
 	var delegate: AccountsPreferencesAddAccountDelegate?
 	var helpText: String
 
-	var hasiCloudAccount: Bool {
-		AccountManager.shared.hasiCloudAccount
-	}
-
 	var body: some View {
 		VStack {
 			HStack {
 				ForEach(accountTypes, id: \.self) { accountType in
-					if accountType == .cloudKit && hasiCloudAccount {
-						EmptyView()
-					} else if !(AppDefaults.isDeveloperBuild && accountType.isDeveloperRestricted) {
-						Button(action: {
-							delegate?.presentSheetForAccount(accountType)
-						}, label: {
-							accountType.image()
-								.resizable()
-								.frame(width: 20, height: 20, alignment: .center)
-						})
-						.buttonStyle(PlainButtonStyle())
-					}
+					Button(action: {
+						delegate?.presentSheetForAccount(accountType)
+					}, label: {
+						accountType.image()
+							.resizable()
+							.frame(width: 20, height: 20, alignment: .center)
+					})
+					.buttonStyle(PlainButtonStyle())
 				}
 			}
 

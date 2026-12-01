@@ -11,17 +11,9 @@ let package = Package(
 			targets: ["Secrets"]
 		)
 	],
-	dependencies: [
-		.package(path: "../ErrorLog"),
-		.package(path: "../RSCore")
-	],
 	targets: [
 		.target(
 			name: "Secrets",
-			dependencies: [
-				"ErrorLog",
-				"RSCore"
-			],
 			exclude: ["SecretKey.swift.gyb"],
 			swiftSettings: [
 				.enableUpcomingFeature("NonisolatedNonsendingByDefault"),

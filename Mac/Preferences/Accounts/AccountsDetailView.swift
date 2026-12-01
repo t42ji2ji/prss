@@ -11,27 +11,14 @@ import Account
 struct AccountsDetailView: View {
 
 	let account: Account
-	var onCredentials: (() -> Void)?
 
 	@State private var accountName: String
 	@State private var isActive: Bool
-	@State private var syncUnreadContent: Bool
 
-	init(account: Account, onCredentials: (() -> Void)? = nil) {
+	init(account: Account) {
 		self.account = account
-		self.onCredentials = onCredentials
 		_accountName = State(initialValue: account.name ?? "")
 		_isActive = State(initialValue: account.isActive)
-		_syncUnreadContent = State(initialValue: AccountManager.shared.syncArticleContentForUnreadArticles)
-	}
-
-	private var showCredentialsButton: Bool {
-		switch account.type {
-		case .onMyMac, .cloudKit, .feedly:
-			return false
-		default:
-			return true
-		}
 	}
 
 	var body: some View {
@@ -74,31 +61,6 @@ struct AccountsDetailView: View {
 						.fixedSize(horizontal: false, vertical: true)
 						.padding(.top, 1)
 				}
-
-				if showCredentialsButton {
-					GridRow {
-						Color.clear
-							.gridCellUnsizedAxes([.horizontal, .vertical])
-						Button(String(localized: "Credentials", comment: "Credentials")) {
-							onCredentials?()
-						}
-						.padding(.top, 12)
-					}
-				}
-			}
-
-			if account.type == .cloudKit {
-				Toggle("Sync content of unread articles", isOn: $syncUnreadContent)
-					.onChange(of: syncUnreadContent) {
-						AccountManager.shared.syncArticleContentForUnreadArticles = syncUnreadContent
-					}
-					.padding(.top, 12)
-
-				Text("Syncing article content increases iCloud storage use, sync time, and battery use.\n\nArticle status and the content of starred articles are always synced.", comment: "Sync content of unread articles footer")
-					.foregroundStyle(.secondary)
-					.fixedSize(horizontal: false, vertical: true)
-					.padding(.top, 4)
-					.padding(.leading, 21)
 			}
 		}
 		.padding(20)

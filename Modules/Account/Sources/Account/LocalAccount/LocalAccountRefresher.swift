@@ -31,7 +31,7 @@ import os
 		}
 	}
 
-	/// Settable by the caller (LocalAccountDelegate / CloudKitAccountDelegate) so
+	/// Settable by the caller (LocalAccountDelegate) so
 	/// per-refresh activities can be scoped to the right account.
 	var accountID: String?
 

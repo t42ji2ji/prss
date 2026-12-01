@@ -13,7 +13,7 @@ import Account
 
 @MainActor final class FolderTreeMenu {
 
-	@MainActor static func createFolderPopupMenu(with rootNode: Node, restrictToSpecialAccounts: Bool = false) -> NSMenu {
+	@MainActor static func createFolderPopupMenu(with rootNode: Node) -> NSMenu {
 
 		let menu = NSMenu(title: "Folders")
 		menu.autoenablesItems = false
@@ -21,10 +21,6 @@ import Account
 		for childNode in rootNode.childNodes {
 
 			guard let account = childNode.representedObject as? Account else {
-				continue
-			}
-
-			if restrictToSpecialAccounts && !(account.type == .onMyMac || account.type == .cloudKit) {
 				continue
 			}
 

@@ -12,8 +12,6 @@ final class AccountCell: NSTableCellView {
 
 	private var originalImage: NSImage?
 
-	var isImageTemplateCapable = true
-
 	override func prepareForReuse() {
 		originalImage = nil
 	}
@@ -29,8 +27,6 @@ final class AccountCell: NSTableCellView {
 private extension AccountCell {
 
 	func updateImage() {
-		guard isImageTemplateCapable else { return }
-
 		if backgroundStyle != .normal {
 			guard !(imageView?.image?.isTemplate ?? false) else { return }
 
